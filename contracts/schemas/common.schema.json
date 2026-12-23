@@ -7,15 +7,38 @@
       "description": "Feature an adapter may support. Consumers must ignore names they do not know, so a minor release can add one.",
       "type": "string",
       "pattern": "^[a-z][a-zA-Z]*(\\.[a-z][a-zA-Z]*)*$",
-      "examples": ["launch", "resume", "observe", "attention", "deliver", "deliver.interrupt", "injectContext", "mcp", "observeInput"]
+      "examples": [
+        "launch",
+        "resume",
+        "observe",
+        "attention",
+        "deliver",
+        "deliver.interrupt",
+        "injectContext",
+        "mcp",
+        "observeInput",
+        "injectContext.nextAction"
+      ]
     },
     "SessionRef": {
       "type": "object",
-      "required": ["id", "generation"],
+      "required": [
+        "id",
+        "generation"
+      ],
       "additionalProperties": false,
       "properties": {
-        "id": {"type": "string", "minLength": 1, "maxLength": 128, "description": "Owner-assigned session ID, stable across restarts of the same terminal record."},
-        "generation": {"type": "integer", "minimum": 0, "description": "Incremented by the owner each time it spawns a new process for the session. A request for an older generation is refused."}
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Owner-assigned session ID, stable across restarts of the same terminal record."
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Incremented by the owner each time it spawns a new process for the session. A request for an older generation is refused."
+        }
       }
     },
     "ErrorCode": {
@@ -38,58 +61,246 @@
     },
     "Error": {
       "type": "object",
-      "required": ["code", "message", "retryable"],
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
       "additionalProperties": false,
       "properties": {
-        "code": {"$ref": "#/$defs/ErrorCode"},
-        "message": {"type": "string", "description": "Safe to show an operator. No secrets, tokens or prompt content."},
-        "retryable": {"type": "boolean"},
-        "diagnosticRef": {"type": "string", "description": "Opaque pointer to local diagnostics, for example a log line ID."}
+        "code": {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        "message": {
+          "type": "string",
+          "description": "Safe to show an operator. No secrets, tokens or prompt content."
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "diagnosticRef": {
+          "type": "string",
+          "description": "Opaque pointer to local diagnostics, for example a log line ID."
+        }
       }
     },
     "SecretRef": {
       "description": "A value the harness needs but which must not appear in argv, manifests or examples. env: read from this variable in the environment the caller spawns with.",
       "type": "object",
-      "required": ["env"],
-      "additionalProperties": false,
-      "properties": {"env": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"}}
-    },
-    "McpServer": {
-      "description": "An MCP server the caller owns and wants bound into the harness. Tool handlers stay in the caller.",
-      "type": "object",
-      "required": ["name", "transport", "url"],
+      "required": [
+        "env"
+      ],
       "additionalProperties": false,
       "properties": {
-        "name": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
-        "transport": {"const": "http"},
-        "url": {"type": "string", "format": "uri"},
-        "headers": {
-          "type": "object",
-          "additionalProperties": {"oneOf": [{"type": "string"}, {"$ref": "#/$defs/SecretRef"}]}
-        },
-        "toolPrefix": {"type": "string", "pattern": "^[A-Za-z0-9_]{0,32}$", "description": "For harnesses that register MCP tools under plain names (Pi), the prefix to use, e.g. relay_. Ignored where the harness namespaces tools itself."},
-        "required": {"type": "boolean", "default": true, "description": "If true and the binding cannot be made, the launch is refused. It is never silently skipped."}
+        "env": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        }
       }
     },
     "Receipt": {
       "type": "object",
-      "required": ["deliveryId", "state"],
+      "required": [
+        "deliveryId",
+        "state"
+      ],
       "additionalProperties": false,
       "properties": {
-        "deliveryId": {"type": "string"},
-        "state": {"enum": ["queued", "delivered", "failed", "uncertain"], "description": "delivered: the harness acknowledged receipt of this exact content. uncertain: dispatched without a matching acknowledgement. Never retry it through another transport."},
-        "reason": {"$ref": "#/$defs/Error"},
-        "conversationId": {"type": ["string", "null"], "description": "The conversation the content went to, once dispatched."}
+        "deliveryId": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "queued",
+            "delivered",
+            "failed",
+            "uncertain"
+          ],
+          "description": "delivered: the harness acknowledged receipt of this exact content. uncertain: dispatched without a matching acknowledgement. Never retry it through another transport."
+        },
+        "reason": {
+          "$ref": "#/$defs/Error"
+        },
+        "conversationId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The conversation the content went to, once dispatched."
+        }
       }
     },
     "Attention": {
       "type": "object",
-      "required": ["key", "kind", "since"],
+      "required": [
+        "key",
+        "kind",
+        "since"
+      ],
       "additionalProperties": false,
       "properties": {
-        "key": {"type": "string"},
-        "kind": {"enum": ["approval", "question"]},
-        "since": {"type": "string", "format": "date-time"}
+        "key": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "approval",
+            "question"
+          ]
+        },
+        "since": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "McpServer": {
+      "description": "An MCP server the caller owns and wants bound into the harness. Tool handlers stay in the caller.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/McpHttpServer"
+        },
+        {
+          "$ref": "#/$defs/McpStdioServer"
+        }
+      ]
+    },
+    "McpHttpServer": {
+      "type": "object",
+      "required": [
+        "name",
+        "transport",
+        "url"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "toolPrefix": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_]{0,32}$",
+          "description": "For harnesses that register MCP tools under plain names (Pi), the prefix to use, e.g. relay_. Ignored where the harness namespaces tools itself."
+        },
+        "required": {
+          "type": "boolean",
+          "default": true,
+          "description": "If true and the binding cannot be made, the launch is refused. It is never silently skipped."
+        },
+        "transport": {
+          "const": "http"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/SecretRef"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "McpStdioServer": {
+      "type": "object",
+      "required": [
+        "name",
+        "transport",
+        "command"
+      ],
+      "additionalProperties": false,
+      "description": "A local MCP server process the harness starts. The process (and its handlers) belongs to the caller; the adapter only wires it in.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "toolPrefix": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_]{0,32}$",
+          "description": "For harnesses that register MCP tools under plain names (Pi), the prefix to use, e.g. relay_. Ignored where the harness namespaces tools itself."
+        },
+        "required": {
+          "type": "boolean",
+          "default": true,
+          "description": "If true and the binding cannot be made, the launch is refused. It is never silently skipped."
+        },
+        "transport": {
+          "const": "stdio"
+        },
+        "command": {
+          "type": "string",
+          "description": "Absolute path."
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/SecretRef"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "BindingRecord": {
+      "description": "The registry file <registryDir>/<sessionId>.json every live binding writes next to (or pointing at) its socket. registryDir is $XDG_RUNTIME_DIR/harness-bridge, or /tmp/harness-bridge-<uid> when XDG_RUNTIME_DIR is unset; mode 0700.",
+      "type": "object",
+      "required": [
+        "session",
+        "adapterId",
+        "socket",
+        "harnessPid",
+        "started",
+        "launchedBy"
+      ],
+      "properties": {
+        "session": {
+          "$ref": "#/$defs/SessionRef"
+        },
+        "adapterId": {
+          "type": "string"
+        },
+        "socket": {
+          "type": "string"
+        },
+        "harnessPid": {
+          "type": "integer",
+          "description": "PID of the harness process this binding serves. At most one binding per harness process."
+        },
+        "bindingPid": {
+          "type": "integer"
+        },
+        "started": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "launchedBy": {
+          "enum": [
+            "caller",
+            "self"
+          ],
+          "description": "caller: prepared through prepareLaunch. self: the harness was started directly and the adapter's installed plugin hosted the binding itself."
+        }
       }
     }
   }

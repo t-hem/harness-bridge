@@ -54,6 +54,16 @@ sequenced event stream.
   service (Switchboard's daemon, or later a standalone Bridge host service) proxies the same
   frames over an authenticated WebSocket and grants only the subscriber role.
 
+### Sessions nobody launched (added after Wren's review)
+
+A harness started directly, without `prepareLaunch`, still gets a binding if its adapter's plugin
+is installed into the harness. The plugin hosts the socket at a default path and registers it in
+a per-user registry directory, which host services enumerate. There is never more than one
+binding per harness process: the in-session component checks the registry for its own harness
+PID before self-hosting. Processes inside the session find the binding through
+`HARNESS_BRIDGE_SOCKET` and prove which session they belong to with `whoami`, a peer-credential
+check, because inherited environment variables alone are not proof.
+
 ### Ownership of state
 
 - The binding owns live state: current conversation, title, turn state, open attention requests,

@@ -41,6 +41,35 @@ are part of the contract too.
 3. Disconnecting removes only that connection's subscription. Nothing a client queued is
    cancelled by its disconnect.
 
+### Discovery, and sessions nobody launched
+
+- Every live binding writes a `BindingRecord` (`common.schema.json`) to
+  `<registryDir>/<sessionId>.json` and removes it when the session ends. `registryDir` is
+  `$XDG_RUNTIME_DIR/harness-bridge`, or `/tmp/harness-bridge-<uid>` without `XDG_RUNTIME_DIR`,
+  mode `0700`. A record whose `bindingPid` is dead is stale, and readers ignore it.
+- **Self-hosted bindings.** When a harness is started directly, for example `claude` typed in a
+  plain terminal, an adapter whose plugin is installed into the harness hosts the binding itself
+  at `<registryDir>/<sessionId>.sock` with `launchedBy: "self"`, a generated `sessionId` and
+  `generation: 0`. Which adapters can do this is listed in each adapter's README.
+- **At most one binding per harness process.** Before self-hosting, the in-session component
+  looks for a live record with its own `harnessPid`. If one exists, as in a session launched
+  through `prepareLaunch`, it joins that binding and does not start another. Inherited
+  environment variables are not used for this decision, because a harness started from another
+  harness's shell inherits them.
+- A host service enumerates local bindings from the registry and exposes them to remote
+  consumers through `listSessions`, which returns `BindingRecord`s. Switchboard's proxy lists
+  only interactive sessions.
+
+### Inside the session
+
+- The binding exports `HARNESS_BRIDGE_SOCKET` and `HARNESS_BRIDGE_SESSION` into the harness's
+  environment, so hooks and the harness's MCP servers can find it.
+- `whoami` returns the session, confirmed conversation and harness PID, but only to a caller
+  that is the harness process or one of its descendants, checked by peer credentials
+  (`SO_PEERCRED`, or the peer socket's inode in `/proc`). Anyone else gets `forbidden`. This is
+  how an MCP server process learns which conversation it serves without guessing from process
+  ancestry or trusting inherited environment.
+
 ### Events and recovery
 
 - Each binding numbers its events `seq = 1, 2, 3…` with no holes, and keeps at least the last
@@ -49,6 +78,12 @@ are part of the contract too.
   streams live. If it is not buffered, the result says `gap: true` and nothing older is replayed.
   The client must call `snapshot`, which reports the `seq` it reflects.
 - Consumers deduplicate on `event.id`. On an observed hole in `seq` they take a snapshot.
+- `session.ended` is the last event before the socket closes. `hadActivity: false` means no
+  user or delivered turn ever ran, so the session can be treated as an empty startup thread.
+- `model.changed` is emitted when the adapter can see a mid-session model switch. Consumers that
+  need the model must also refresh it from `snapshot` after a gap.
+- `turn.started` may say what started the turn: `origin` is `user`, `delivery` (with
+  `deliveryId`) or `unknown`.
 - After an owner restart the owner reconnects to the same socket and resubscribes from its last
   seen `seq`. It must not prepare a new launch while the socket answers.
 
@@ -79,9 +114,13 @@ are part of the contract too.
 ### Context injection
 
 - `injectContext` sets one slot per `key`. `nextTurn` content is added to the next model turn and
-  then cleared. `everyTurn` content is added to each turn until replaced or cleared with
+  then cleared. `nextAction` content is added at the next tool result or turn start, whichever
+  comes first, and then cleared. It needs `injectContext.nextAction`, so a consumer that gets
+  `unsupported` can fall back to `nextTurn`. `everyTurn` content is added to each turn until replaced or cleared with
   `content: null`. The harness decides the placement, for example a hook's additional context or
   a developer message. Multiple slots are added in key order.
+- Slots live in the binding's memory. Consumers re-set theirs after every attach and every
+  `conversation.changed`.
 - Injected context is not a delivery. It never starts a turn by itself.
 
 ## Errors

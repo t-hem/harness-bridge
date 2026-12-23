@@ -16,7 +16,11 @@ Kept current at every step so work can resume after an interruption. Newest entr
 
 - 2026-12-23: Contract draft for v1.0.0 (switchboard-dev): ADR 0002 (control ops + session binding),
   schemas in `contracts/schemas/`, five fixtures in `contracts/fixtures/`, rules in `contracts/README.md`.
-  All fixture frames validate against the schemas. **Waiting for Wren's review.** Nothing implemented yet.
+  All fixture frames validate against the schemas.
+- 2026-12-23: Wren's review applied (A–F): self-hosted bindings plus registry and `listSessions`,
+  `injectContext` scope `nextAction`, stdio MCP servers, `HARNESS_BRIDGE_SOCKET` plus `whoami`
+  peer check, snapshot `cwd` and `harnessPid`, `session.ended`/`model.changed`, and
+  `turn.started.origin`. **Waiting for sign-off.**
 - 2026-12-23: Repository skeleton (Wren). Contract discussion started over Relay.
 
 ## Open questions
