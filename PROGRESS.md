@@ -14,6 +14,7 @@ Kept current at every step so work can resume after an interruption. Newest entr
 
 ## Log
 
+- 2026-12-23: Python client `clients/python/` (Wren): Unix socket and ws(s) transports, request/response by requestId, ordered and deduplicated events with gap detection, all ops, registry reader. Tests replay every fixture and validate every frame against the schemas (12 passing).
 - 2026-12-23: Contract tagged `v1.0.0-rc.1` after sign-off. TypeScript client (switchboard-dev):
   `clients/typescript` (npm name `harness-bridge`), types generated from the schemas, Unix-socket and
   WebSocket transports, `BindingClient` (hello, requests, ordered and deduplicated events, resync on gap
