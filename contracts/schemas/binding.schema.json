@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "binding.schema.json",
+  "title": "Session binding protocol: newline-delimited JSON frames over the binding socket (or a host's WebSocket proxy of it)",
+  "description": "Each frame is one JSON object on one line, at most 4 MiB. A connection first sends hello. Requests are answered in any order by requestId. Events arrive only after subscribe. Unknown frame fields, event types and capabilities must be ignored.",
+  "oneOf": [
+    {"$ref": "#/$defs/Request"},
+    {"$ref": "#/$defs/Response"},
+    {"$ref": "#/$defs/EventFrame"}
+  ],
+  "$defs": {
+    "Request": {
+      "type": "object",
+      "required": ["requestId", "op", "args"],
+      "properties": {
+        "requestId": {"type": "string", "minLength": 1, "maxLength": 64},
+        "op": {"enum": ["hello", "snapshot", "subscribe", "unsubscribe", "deliver", "deliveryStatus", "injectContext", "observeInput"]},
+        "sessionId": {"type": "string", "description": "Required on every op after hello. Must match the binding."},
+        "generation": {"type": "integer", "description": "Required on every op after hello. An older generation gets wrong_generation."},
+        "conversationId": {"type": "string", "description": "Optional expected native conversation. If given and not current, the op fails with wrong_conversation. For deliver it is checked again at dispatch and at acknowledgement."},
+        "args": {"type": "object"}
+      },
+      "allOf": [
+        {"if": {"properties": {"op": {"const": "hello"}}}, "then": {"properties": {"args": {"$ref": "#/$defs/HelloArgs"}}}},
+        {"if": {"properties": {"op": {"const": "subscribe"}}}, "then": {"properties": {"args": {"$ref": "#/$defs/SubscribeArgs"}}}},
+        {"if": {"properties": {"op": {"const": "deliver"}}}, "then": {"properties": {"args": {"$ref": "#/$defs/DeliverArgs"}}}},
+        {"if": {"properties": {"op": {"const": "deliveryStatus"}}}, "then": {"properties": {"args": {"required": ["deliveryId"], "properties": {"deliveryId": {"type": "string"}}}}}},
+        {"if": {"properties": {"op": {"const": "injectContext"}}}, "then": {"properties": {"args": {"$ref": "#/$defs/InjectContextArgs"}}}},
+        {"if": {"properties": {"op": {"const": "observeInput"}}}, "then": {"properties": {"args": {"required": ["data"], "properties": {"data": {"type": "string", "contentEncoding": "base64"}}}}}},
+        {"if": {"properties": {"op": {"not": {"const": "hello"}}}}, "then": {"required": ["sessionId", "generation"]}}
+      ]
+    },
+    "Response": {
+      "oneOf": [
+        {"type": "object", "required": ["requestId", "ok", "result"], "properties": {"requestId": {"type": "string"}, "ok": {"const": true}, "result": {"type": "object"}}},
+        {"type": "object", "required": ["requestId", "ok", "error"], "properties": {"requestId": {"type": "string"}, "ok": {"const": false}, "error": {"$ref": "common.schema.json#/$defs/Error"}}}
+      ]
+    },
+
+    "HelloArgs": {
+      "type": "object",
+      "required": ["client", "role", "bridgeMajor"],
+      "properties": {
+        "client": {"type": "string", "maxLength": 64, "description": "Free-form consumer name for diagnostics, e.g. switchboard or relay."},
+        "role": {"enum": ["owner", "subscriber"], "description": "At most one owner connection at a time. A second owner gets busy until the first disconnects."},
+        "bridgeMajor": {"type": "integer", "description": "The client's Bridge major version. A different major gets unsupported."}
+      }
+    },
+    "HelloResult": {
+      "type": "object",
+      "required": ["adapterId", "adapterRevision", "bridgeVersion", "session", "capabilities"],
+      "properties": {
+        "adapterId": {"type": "string"},
+        "adapterRevision": {"type": "integer"},
+        "bridgeVersion": {"type": "string"},
+        "session": {"$ref": "common.schema.json#/$defs/SessionRef"},
+        "capabilities": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/Capability"}}
+      }
+    },
+
+    "SnapshotResult": {
+      "type": "object",
+      "required": ["seq", "conversationId", "title", "ready", "turn", "attention"],
+      "properties": {
+        "seq": {"type": "integer", "description": "Sequence number of the last event reflected in this snapshot."},
+        "conversationId": {"type": ["string", "null"], "description": "null until the harness has confirmed one. An empty startup thread is never reported as a conversation."},
+        "title": {"type": ["string", "null"]},
+        "titleSource": {"enum": ["native", "generated", null]},
+        "model": {"type": ["string", "null"]},
+        "profile": {"type": ["string", "null"], "description": "Account or config-home identifier the adapter can see, for example a config directory path."},
+        "ready": {"type": "boolean", "description": "The harness can accept a delivery now or soon. False while starting or in a dialog the adapter cannot safely type into."},
+        "turn": {"enum": ["idle", "busy", "unknown"]},
+        "attention": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/Attention"}}
+      }
+    },
+
+    "SubscribeArgs": {
+      "type": "object",
+      "properties": {
+        "afterSeq": {"type": "integer", "description": "Resume after this event. If it is older than the binding's buffer the result has gap: true and the client must take a snapshot."},
+        "types": {"type": "array", "items": {"type": "string"}, "description": "Event types to receive. Absent means all."}
+      }
+    },
+    "SubscribeResult": {
+      "type": "object",
+      "required": ["seq", "gap"],
+      "properties": {"seq": {"type": "integer", "description": "Current last sequence number."}, "gap": {"type": "boolean"}}
+    },
+
+    "DeliverArgs": {
+      "type": "object",
+      "required": ["content", "idempotencyKey"],
+      "properties": {
+        "content": {"type": "string", "minLength": 1, "maxLength": 1048576, "description": "Already rendered by the caller. Delivered as one user turn."},
+        "idempotencyKey": {"type": "string", "minLength": 1, "maxLength": 200, "description": "Same key and content returns the existing receipt. Same key with different content or mode gets conflict."},
+        "mode": {"enum": ["active", "immediate"], "default": "active", "description": "Queue order only: immediate goes ahead of active. Neither interrupts a running turn."},
+        "interrupt": {"type": "boolean", "default": false, "description": "Interrupt a running turn to deliver now. Requires the deliver.interrupt capability, otherwise unsupported."}
+      }
+    },
+    "DeliverResult": {"$ref": "common.schema.json#/$defs/Receipt"},
+
+    "InjectContextArgs": {
+      "type": "object",
+      "required": ["key", "scope"],
+      "properties": {
+        "key": {"type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$", "description": "One slot per key per binding. Setting it again replaces the previous content."},
+        "content": {"type": ["string", "null"], "maxLength": 65536, "description": "null clears the slot."},
+        "scope": {"enum": ["nextTurn", "everyTurn"], "description": "nextTurn: added to the next model turn once, then cleared. everyTurn: added to every turn until replaced or cleared."}
+      }
+    },
+    "InjectContextResult": {"type": "object", "required": ["accepted"], "properties": {"accepted": {"const": true}}},
+
+    "EventFrame": {
+      "type": "object",
+      "required": ["event"],
+      "properties": {"event": {"$ref": "#/$defs/Event"}}
+    },
+    "Event": {
+      "type": "object",
+      "required": ["id", "seq", "type", "session", "conversationId", "at", "data"],
+      "properties": {
+        "id": {"type": "string", "description": "Unique per binding. Consumers deduplicate on it."},
+        "seq": {"type": "integer", "minimum": 1, "description": "Strictly increasing per binding with no holes. A hole the client observes means it must take a snapshot."},
+        "type": {"type": "string"},
+        "session": {"$ref": "common.schema.json#/$defs/SessionRef"},
+        "conversationId": {"type": ["string", "null"]},
+        "at": {"type": "string", "format": "date-time"},
+        "data": {"type": "object"}
+      },
+      "allOf": [
+        {"if": {"properties": {"type": {"const": "conversation.changed"}}}, "then": {"properties": {"data": {"type": "object", "required": ["conversationId", "previousConversationId", "reason"], "properties": {"conversationId": {"type": "string"}, "previousConversationId": {"type": ["string", "null"]}, "reason": {"enum": ["start", "resume", "clear", "fork", "switch"]}}}}}},
+        {"if": {"properties": {"type": {"const": "title.changed"}}}, "then": {"properties": {"data": {"type": "object", "required": ["title", "source"], "properties": {"title": {"type": ["string", "null"]}, "source": {"enum": ["native", "generated"]}}}}}},
+        {"if": {"properties": {"type": {"const": "turn.started"}}}, "then": {"properties": {"data": {"type": "object"}}}},
+        {"if": {"properties": {"type": {"const": "turn.completed"}}}, "then": {"properties": {"data": {"type": "object"}}}},
+        {"if": {"properties": {"type": {"const": "turn.failed"}}}, "then": {"properties": {"data": {"type": "object", "required": ["error"], "properties": {"error": {"$ref": "common.schema.json#/$defs/Error"}}}}}},
+        {"if": {"properties": {"type": {"const": "attention.requested"}}}, "then": {"properties": {"data": {"$ref": "common.schema.json#/$defs/Attention"}}}},
+        {"if": {"properties": {"type": {"const": "attention.resolved"}}}, "then": {"properties": {"data": {"type": "object", "required": ["key"], "properties": {"key": {"type": "string"}}}}}},
+        {"if": {"properties": {"type": {"const": "ready.changed"}}}, "then": {"properties": {"data": {"type": "object", "required": ["ready"], "properties": {"ready": {"type": "boolean"}}}}}},
+        {"if": {"properties": {"type": {"const": "delivery.updated"}}}, "then": {"properties": {"data": {"$ref": "common.schema.json#/$defs/Receipt"}}}},
+        {"if": {"properties": {"type": {"const": "adapter.error"}}}, "then": {"properties": {"data": {"type": "object", "required": ["error"], "properties": {"error": {"$ref": "common.schema.json#/$defs/Error"}}}}}},
+        {"if": {"properties": {"type": {"const": "binding.closing"}}}, "then": {"properties": {"data": {"type": "object", "properties": {"exitCode": {"type": ["integer", "null"]}, "signal": {"type": ["string", "null"]}}}}}}
+      ]
+    }
+  }
+}

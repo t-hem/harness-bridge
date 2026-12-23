@@ -14,8 +14,13 @@ Kept current at every step so work can resume after an interruption. Newest entr
 
 ## Log
 
+- 2026-12-23: Contract draft for v1.0.0 (switchboard-dev): ADR 0002 (control ops + session binding),
+  schemas in `contracts/schemas/`, five fixtures in `contracts/fixtures/`, rules in `contracts/README.md`.
+  All fixture frames validate against the schemas. **Waiting for Wren's review.** Nothing implemented yet.
 - 2026-12-23: Repository skeleton (Wren). Contract discussion started over Relay.
 
 ## Open questions
 
-- Remote access for consumers on another host (Relay's server runs on one machine only).
+- ~~Remote access for consumers on another host~~ Agreed: host service proxies the binding frames over
+  an authenticated WebSocket (Switchboard: `/bridge/sessions/:id`, scoped host.json credential,
+  subscriber role only). Standalone Bridge host service before Relay removes its last own listener.

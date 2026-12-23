@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "control.schema.json",
+  "title": "Control operations: `<entry> <op>`, one JSON request on stdin, one JSON response on stdout",
+  "description": "The caller runs the entry with the environment it will spawn the harness with. Exit status 0 with a valid Response is required. Anything else is an adapter_error. Requests may carry fields a newer minor release added, and adapters must ignore fields they do not know.",
+  "$defs": {
+    "Response": {
+      "oneOf": [
+        {"type": "object", "required": ["ok", "result"], "properties": {"ok": {"const": true}, "result": {}}},
+        {"type": "object", "required": ["ok", "error"], "properties": {"ok": {"const": false}, "error": {"$ref": "common.schema.json#/$defs/Error"}}}
+      ]
+    },
+
+    "DescribeRequest": {"type": "object"},
+    "DescribeResult": {
+      "type": "object",
+      "required": ["id", "revision", "capabilities"],
+      "properties": {
+        "id": {"type": "string"},
+        "revision": {"type": "integer"},
+        "capabilities": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/Capability"}}
+      }
+    },
+
+    "ProbeRequest": {
+      "type": "object",
+      "required": ["executable"],
+      "properties": {"executable": {"type": "string", "description": "Absolute path, already resolved by the caller against the spawn PATH."}}
+    },
+    "ProbeResult": {
+      "type": "object",
+      "required": ["installed", "capabilities"],
+      "properties": {
+        "installed": {"type": "boolean"},
+        "version": {"type": "string"},
+        "capabilities": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/Capability"}, "description": "What this installed version can do, before check evidence is applied."},
+        "reasons": {
+          "type": "array",
+          "items": {"type": "object", "required": ["capability", "message"], "properties": {"capability": {"type": "string"}, "message": {"type": "string"}}},
+          "description": "Why manifest capabilities are missing for this version."
+        }
+      }
+    },
+
+    "LaunchRequest": {
+      "type": "object",
+      "required": ["session", "executable", "cwd", "mode", "binding", "stateDir"],
+      "properties": {
+        "session": {"$ref": "common.schema.json#/$defs/SessionRef"},
+        "executable": {"type": "string", "description": "Absolute path to the harness binary."},
+        "extraArgs": {"type": "array", "items": {"type": "string"}, "description": "Operator-configured arguments for this executable/profile. The adapter decides where they go and may refuse ones that would break the binding."},
+        "cwd": {"type": "string"},
+        "mode": {"enum": ["interactive", "managed"], "description": "managed: a caller-supervised run that may carry a prompt, tool policy and instructions. interactive: an ordinary operator terminal."},
+        "model": {"type": "string"},
+        "prompt": {"type": "string", "description": "Initial user turn. Absent means start idle."},
+        "instructions": {"type": "string", "description": "Caller instructions placed in the harness's system or developer context where supported. Otherwise refused if listed in required."},
+        "mcpServers": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/McpServer"}},
+        "toolPolicy": {
+          "type": "object",
+          "properties": {
+            "allow": {"type": "array", "items": {"type": "string"}, "description": "If present, only these tools (harness built-ins by the adapter's documented names, MCP tools as server.tool) may run without approval, and the rest are denied. If the harness cannot enforce this, the launch is refused."}
+          }
+        },
+        "binding": {
+          "type": "object",
+          "required": ["socket"],
+          "properties": {"socket": {"type": "string", "description": "Absolute path. The launched session must listen here. Its parent directory exists with mode 0700."}}
+        },
+        "stateDir": {"type": "string", "description": "Private directory for this launch's generated files (hook configs, MCP configs). Created by the caller and removed after cleanup."},
+        "required": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/Capability"}, "description": "Refuse with unsupported or unverified, before anything is spawned, unless all of these will work."}
+      }
+    },
+    "ResumeRequest": {
+      "description": "A LaunchRequest without prompt, plus the exact native conversation to reopen. If the adapter cannot target that ID safely it returns unsupported. It never substitutes the latest conversation or a new one.",
+      "allOf": [
+        {"$ref": "#/$defs/LaunchRequest"},
+        {"type": "object", "required": ["conversationId"], "properties": {"conversationId": {"type": "string", "minLength": 1}, "prompt": false}}
+      ]
+    },
+    "LaunchPlan": {
+      "type": "object",
+      "required": ["argv", "env", "cleanup", "capabilities"],
+      "properties": {
+        "argv": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "argv[0] is either the requested executable or a file inside the adapter directory (a wrapper). The caller verifies this and spawns it in cwd."},
+        "env": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Additions to the spawn environment."},
+        "unsetEnv": {"type": "array", "items": {"type": "string"}},
+        "cleanup": {"type": "object", "description": "Opaque. Passed back unchanged to cleanup exactly once after the session ends."},
+        "capabilities": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/Capability"}, "description": "What the binding will offer for this launch."}
+      }
+    },
+
+    "CleanupRequest": {
+      "type": "object",
+      "required": ["cleanup", "stateDir"],
+      "properties": {"cleanup": {"type": "object"}, "stateDir": {"type": "string"}},
+      "description": "Idempotent. Removes anything the plan created outside stateDir."
+    },
+    "CleanupResult": {"type": "object"},
+
+    "CheckRequest": {
+      "description": "Sent to a check entry from the manifest. The runner supplies an empty throwaway workdir and no credentials. The check must not touch the operator's harness configuration or sessions, and needs no network.",
+      "type": "object",
+      "required": ["executable", "workdir", "timeoutMs"],
+      "properties": {
+        "executable": {"type": "string"},
+        "workdir": {"type": "string"},
+        "timeoutMs": {"type": "integer", "minimum": 1000}
+      }
+    },
+    "CheckResult": {
+      "type": "object",
+      "required": ["result", "detail"],
+      "properties": {
+        "result": {"enum": ["pass", "fail", "unavailable", "unsupported"]},
+        "version": {"type": "string", "description": "Harness version actually exercised."},
+        "detail": {"type": "string", "description": "One redacted line for operators."},
+        "diagnostics": {"type": "string", "description": "Redacted multi-line detail. No prompts, tokens or private paths beyond workdir."}
+      }
+    }
+  }
+}

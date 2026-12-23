@@ -1,0 +1,13 @@
+{"from":"client","frame":{"requestId":"1","op":"hello","args":{"client":"relay","role":"subscriber","bridgeMajor":1}}}
+{"from":"binding","frame":{"requestId":"1","ok":true,"result":{"adapterId":"sample","adapterRevision":1,"bridgeVersion":"1.0.0","session":{"id":"s4","generation":3},"capabilities":["launch","observe","deliver"]}}}
+{"from":"client","frame":{"requestId":"2","op":"subscribe","sessionId":"s4","generation":3,"args":{"types":["delivery.updated"]}}}
+{"from":"binding","frame":{"requestId":"2","ok":true,"result":{"seq":6,"gap":false}}}
+{"from":"client","frame":{"requestId":"r7","op":"deliver","sessionId":"s4","generation":3,"conversationId":"thread-1234","args":{"mode":"immediate","content":"Review the failing test","idempotencyKey":"review-17"}}}
+{"from":"binding","frame":{"requestId":"r7","ok":true,"result":{"deliveryId":"d9","state":"queued","conversationId":null}}}
+{"from":"client","frame":{"requestId":"r8","op":"deliver","sessionId":"s4","generation":3,"conversationId":"thread-1234","args":{"mode":"immediate","content":"Review the failing test","idempotencyKey":"review-17"}}}
+{"from":"binding","frame":{"requestId":"r8","ok":true,"result":{"deliveryId":"d9","state":"queued","conversationId":null}}}
+{"from":"client","frame":{"requestId":"r9","op":"deliver","sessionId":"s4","generation":3,"conversationId":"thread-1234","args":{"mode":"immediate","content":"Something else","idempotencyKey":"review-17"}}}
+{"from":"binding","frame":{"requestId":"r9","ok":false,"error":{"code":"conflict","message":"Idempotency key review-17 was used with different content","retryable":false}}}
+{"from":"binding","frame":{"event":{"id":"e7","seq":7,"type":"delivery.updated","session":{"id":"s4","generation":3},"conversationId":"thread-1234","at":"2026-12-23T20:01:00Z","data":{"deliveryId":"d9","state":"delivered","conversationId":"thread-1234"}}}}
+{"from":"client","frame":{"requestId":"r10","op":"deliveryStatus","sessionId":"s4","generation":3,"args":{"deliveryId":"d9"}}}
+{"from":"binding","frame":{"requestId":"r10","ok":true,"result":{"deliveryId":"d9","state":"delivered","conversationId":"thread-1234"}}}
