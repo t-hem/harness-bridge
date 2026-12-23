@@ -34,7 +34,7 @@ export interface ConnectOptions {
   bridgeMajor?: number;
 }
 
-interface Pending { resolve: (v: Record<string, unknown>) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }
+interface Pending { resolve: (v: Record<string, unknown>) => void; reject: (e: Error) => void; timer: NodeJS.Timeout; apply?: (result: Record<string, unknown>) => void }
 
 type EventHandler = (event: TypedEvent | UnknownEvent) => void;
 type ResyncHandler = (snapshot: SnapshotResult) => void;
@@ -103,7 +103,11 @@ export class BindingClient {
   onResync(handler: ResyncHandler): void { this.#resyncHandlers.push(handler); }
   onClose(handler: (error?: Error) => void): void { this.#closeHandlers.push(handler); }
 
-  async request(op: string, args: Record<string, unknown>, opts: { conversationId?: string; timeoutMs?: number } = {}): Promise<Record<string, unknown>> {
+  /**
+   * apply runs synchronously when the response is read, before any frame after it, so state such as
+   * the subscription's starting seq is in place before following events are judged.
+   */
+  async request(op: string, args: Record<string, unknown>, opts: { conversationId?: string; timeoutMs?: number; apply?: (result: Record<string, unknown>) => void } = {}): Promise<Record<string, unknown>> {
     if (this.#closed) throw new BridgeConnectionError("connection closed");
     const requestId = randomUUID();
     const frame: Record<string, unknown> = { requestId, op, sessionId: this.session.id, generation: this.session.generation, args };
@@ -113,7 +117,7 @@ export class BindingClient {
         this.#pending.delete(requestId);
         reject(new BridgeRequestError({ code: "timeout", message: `${op} timed out`, retryable: true }));
       }, opts.timeoutMs ?? this.#timeoutMs);
-      this.#pending.set(requestId, { resolve, reject, timer });
+      this.#pending.set(requestId, { resolve, reject, timer, apply: opts.apply });
       this.#transport.send(frame);
     });
   }
@@ -127,17 +131,16 @@ export class BindingClient {
    * them; otherwise the client takes a snapshot, reports it through onResync and returns it.
    */
   async subscribe(args: SubscribeArgs = {}): Promise<SubscribeResult & { snapshot?: SnapshotResult }> {
-    const result = (await this.request("subscribe", args as Record<string, unknown>)) as unknown as SubscribeResult;
-    if (args.afterSeq !== undefined && !result.gap) {
-      this.#lastSeq = Math.max(this.#lastSeq ?? 0, args.afterSeq);
-      return result;
-    }
-    if (args.afterSeq === undefined) {
-      this.#lastSeq = Math.max(this.#lastSeq ?? 0, result.seq);
-      return result;
-    }
-    const snapshot = await this.#resync();
-    return { ...result, snapshot };
+    let resync: Promise<SnapshotResult> | null = null;
+    const result = (await this.request("subscribe", args as Record<string, unknown>, {
+      apply: (r) => {
+        const { seq, gap } = r as unknown as SubscribeResult;
+        if (args.afterSeq !== undefined && gap) resync = this.#resync();
+        else this.#lastSeq = Math.max(this.#lastSeq ?? 0, args.afterSeq ?? seq);
+      },
+    })) as unknown as SubscribeResult;
+    if (!resync) return result;
+    return { ...result, snapshot: await (resync as Promise<SnapshotResult>) };
   }
 
   async unsubscribe(): Promise<void> { await this.request("unsubscribe", {}); }
@@ -190,7 +193,7 @@ export class BindingClient {
       if (!p) return;
       this.#pending.delete(frame.requestId);
       clearTimeout(p.timer);
-      if (frame.ok === true && isObject(frame.result)) p.resolve(frame.result);
+      if (frame.ok === true && isObject(frame.result)) { p.apply?.(frame.result); p.resolve(frame.result); }
       else if (isObject(frame.error)) p.reject(new BridgeRequestError(frame.error as unknown as BridgeError));
       else p.reject(new BridgeConnectionError("malformed response"));
       return;

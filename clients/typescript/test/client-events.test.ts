@@ -88,3 +88,31 @@ test("every typed event example validates against binding.schema.json", () => {
   // And the schema really does check per-type data.
   assert.equal(validate(ev(1, "session.ended", { reason: "exit" })), false);
 });
+
+test("events in the same read as the subscribe result are judged against afterSeq", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "hb-test-"));
+  const sock = path.join(dir, "b.sock");
+  const server = net.createServer((c) => {
+    const split = new LineSplitter();
+    c.on("data", (d) => split.push(d, (line) => {
+      const f = JSON.parse(line) as { requestId: string; op: string };
+      const reply = (result: unknown) => JSON.stringify({ requestId: f.requestId, ok: true, result }) + "\n";
+      if (f.op === "hello") c.write(reply({ adapterId: "x", adapterRevision: 1, bridgeVersion: "1.0.0", session, capabilities: [] }));
+      // One write: the result, a replayed event the client already had (4), then new ones.
+      if (f.op === "subscribe") c.write(reply({ seq: 6, gap: false }) + JSON.stringify(ev(4)) + "\n" + JSON.stringify(ev(5)) + "\n" + JSON.stringify(ev(6)) + "\n");
+    }));
+  });
+  await new Promise<void>((r) => server.listen(sock, r));
+  try {
+    const client = await BindingClient.connect(sock, { client: "t", role: "subscriber" });
+    const seen: number[] = [];
+    client.onEvent((e) => seen.push((e as UnknownEvent).seq));
+    await client.subscribe({ afterSeq: 4 });
+    await new Promise((r) => setTimeout(r, 30));
+    assert.deepEqual(seen, [5, 6]);
+    client.close();
+  } finally {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

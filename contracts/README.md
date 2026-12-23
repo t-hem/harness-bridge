@@ -78,6 +78,9 @@ are part of the contract too.
   streams live. If it is not buffered, the result says `gap: true` and nothing older is replayed.
   The client must call `snapshot`, which reports the `seq` it reflects.
 - Consumers deduplicate on `event.id`. On an observed hole in `seq` they take a snapshot.
+- Apply a `subscribe` result in stream order: the events that follow it on the wire, possibly in
+  the same read, are judged against its `afterSeq` and `gap`, so an event at or before `afterSeq`
+  is dropped. Do not wait for the awaiting caller to resume before updating the client's position.
 - `session.ended` is the last event before the socket closes. `hadActivity: false` means no
   user or delivered turn ever ran, so the session can be treated as an empty startup thread.
 - `model.changed` is emitted when the adapter can see a mid-session model switch. Consumers that
@@ -152,3 +155,6 @@ protocol.
 Each line of a fixture is `{"from": "client" | "binding", "frame": {...}}`, in order. A client
 test replays the `binding` lines against the client and asserts it sends the `client` lines. A
 binding test does the reverse. Fields whose value is `"<any>"` match any value of the right type.
+`requestId` belongs to the client: a replayer matches client frames by position, ignoring
+`requestId`, and a binding-side replayer answers under the ID the client actually sent. The IDs
+in the fixtures only pair each response with its request.
