@@ -14,6 +14,11 @@ Kept current at every step so work can resume after an interruption. Newest entr
 
 ## Log
 
+- 2026-12-23: Binding runtime (switchboard-dev): `harness-bridge/binding` export, for Node-based
+  adapters. It covers the socket, hello and roles, request validation, the seq buffer, subscribe and replay
+  or gap, the idempotent queue with dispatch rules, context slots, the registry record and `whoami` (peer
+  check through `ss` and /proc ancestry). `harness-bridge/host` export: adapter discovery and control ops.
+  18 tests green. **Next:** sample adapter (exercises discovery, control ops and checks), then Claude Code.
 - 2026-12-23: Python client `clients/python/` (Wren): Unix socket and ws(s) transports, request/response by requestId, ordered and deduplicated events with gap detection, all ops, registry reader. Tests replay every fixture and validate every frame against the schemas (12 passing).
 - 2026-12-23: Contract tagged `v1.0.0-rc.1` after sign-off. TypeScript client (switchboard-dev):
   `clients/typescript` (npm name `harness-bridge`), types generated from the schemas, Unix-socket and
