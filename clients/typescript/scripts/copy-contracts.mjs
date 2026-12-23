@@ -1,6 +1,13 @@
-// Ships the schemas and fixtures inside the package so validation needs no repo checkout.
-import { cpSync } from "node:fs";
+// Ships the schemas, fixtures and adapters inside the package, so validation and adapter discovery
+// need no repo checkout. Adapters resolve harness-bridge/binding through package self-reference.
+import { cpSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
-cpSync(path.resolve(here, "../../../contracts"), path.resolve(here, "../contracts"), { recursive: true });
+for (const dir of ["contracts", "adapters"]) {
+  rmSync(path.resolve(here, "..", dir), { recursive: true, force: true });
+  cpSync(path.resolve(here, "../../..", dir), path.resolve(here, "..", dir), {
+    recursive: true,
+    filter: (src) => !src.includes(`${path.sep}node_modules`) && !src.includes(`${path.sep}test${path.sep}`) && !src.endsWith(`${path.sep}test`),
+  });
+}

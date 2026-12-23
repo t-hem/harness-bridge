@@ -10,9 +10,10 @@
   "exports": {
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
     "./binding": { "types": "./dist/binding/index.d.ts", "default": "./dist/binding/index.js" },
-    "./host": { "types": "./dist/host.d.ts", "default": "./dist/host.js" }
+    "./host": { "types": "./dist/host.d.ts", "default": "./dist/host.js" },
+    "./adapter": { "types": "./dist/adapter.d.ts", "default": "./dist/adapter.js" }
   },
-  "files": ["dist", "contracts"],
+  "files": ["dist", "contracts", "adapters"],
   "scripts": {
     "gen": "node scripts/gen-types.mjs",
     "build": "npm run gen && tsc -p tsconfig.json && node scripts/copy-contracts.mjs",

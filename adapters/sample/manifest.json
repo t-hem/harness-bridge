@@ -1,0 +1,10 @@
+{
+  "id": "sample",
+  "name": "Sample (synthetic test harness)",
+  "revision": 1,
+  "entry": "./adapter",
+  "executables": ["sample-harness"],
+  "platforms": ["linux"],
+  "capabilities": ["launch", "resume", "observe", "attention", "deliver"],
+  "checks": [{ "id": "delivery", "entry": "./checks/delivery", "gates": ["deliver"] }]
+}

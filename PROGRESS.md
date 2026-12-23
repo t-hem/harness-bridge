@@ -14,6 +14,10 @@ Kept current at every step so work can resume after an interruption. Newest entr
 
 ## Log
 
+- 2026-12-23: Sample adapter plus synthetic harness (switchboard-dev): `adapters/sample`, with control entry,
+  wrapper hosting the binding, and delivery check. Repo root is now an npm workspace, so adapters import
+  `harness-bridge/binding` and `harness-bridge/adapter`; the npm package ships `adapters/`. Discovery, control
+  ops, checks and a live session all tested (`npm test` at the root: 18 + 5 green). **Next:** Claude Code adapter.
 - 2026-12-23: Binding runtime (switchboard-dev): `harness-bridge/binding` export, for Node-based
   adapters. It covers the socket, hello and roles, request validation, the seq buffer, subscribe and replay
   or gap, the idempotent queue with dispatch rules, context slots, the registry record and `whoami` (peer

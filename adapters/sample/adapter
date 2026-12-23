@@ -1,0 +1,42 @@
+#!/usr/bin/env node
+// Control operations for the sample adapter.
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { runControl, adapterError } from "harness-bridge/adapter";
+
+const dir = path.dirname(fileURLToPath(import.meta.url));
+const manifest = JSON.parse(readFileSync(path.join(dir, "manifest.json"), "utf8"));
+const wrapper = path.join(dir, "wrapper", "bind");
+
+function plan(req, resume) {
+  if ((req.mcpServers ?? []).some((s) => s.required !== false)) throw adapterError("unsupported", "The sample harness cannot bind MCP servers");
+  if (req.toolPolicy) throw adapterError("unsupported", "The sample harness cannot enforce a tool policy");
+  if (req.instructions) throw adapterError("unsupported", "The sample harness has no instruction slot");
+  const caps = manifest.capabilities.filter((c) => c !== "resume" || resume);
+  const missing = (req.required ?? []).filter((c) => !caps.includes(c));
+  if (missing.length) throw adapterError("unsupported", `Cannot provide ${missing.join(", ")}`);
+  const harnessArgs = [...(req.extraArgs ?? [])];
+  if (resume) harnessArgs.push("--resume", req.conversationId);
+  return {
+    argv: [wrapper, "--socket", req.binding.socket, "--session", req.session.id, "--generation", String(req.session.generation), "--cwd", req.cwd, "--", req.executable, ...harnessArgs],
+    env: {},
+    cleanup: {},
+    capabilities: caps,
+  };
+}
+
+await runControl({
+  describe: () => ({ id: manifest.id, revision: manifest.revision, capabilities: manifest.capabilities }),
+  probe: (req) => {
+    let out;
+    try { out = execFileSync(req.executable, ["--version"], { encoding: "utf8", timeout: 5000 }); }
+    catch { return { installed: false, capabilities: [], reasons: [{ capability: "launch", message: `${req.executable} --version failed` }] }; }
+    const version = /(\d+\.\d+\.\d+)/.exec(out)?.[1];
+    return { installed: true, version, capabilities: manifest.capabilities };
+  },
+  prepareLaunch: (req) => plan(req, false),
+  prepareResume: (req) => plan(req, true),
+  cleanup: () => ({}),
+});

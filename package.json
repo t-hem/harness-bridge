@@ -1,0 +1,10 @@
+{
+  "name": "harness-bridge-repo",
+  "private": true,
+  "description": "Development workspace. Adapters import the runtime as harness-bridge/binding, which resolves here through the workspace link and, in the published package, through package self-reference.",
+  "workspaces": ["clients/typescript"],
+  "scripts": {
+    "build": "npm run build -w harness-bridge",
+    "test": "npm run build && npm test -w harness-bridge && node --test adapters/*/test/*.test.mjs"
+  }
+}
