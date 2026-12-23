@@ -14,6 +14,11 @@ Kept current at every step so work can resume after an interruption. Newest entr
 
 ## Log
 
+- 2026-12-23: Contract tagged `v1.0.0-rc.1` after sign-off. TypeScript client (switchboard-dev):
+  `clients/typescript` (npm name `harness-bridge`), types generated from the schemas, Unix-socket and
+  WebSocket transports, `BindingClient` (hello, requests, ordered and deduplicated events, resync on gap
+  or hole). Replays all fixtures green. **Next:** control ops + adapter discovery, then the binding
+  runtime adapters use.
 - 2026-12-23: Contract draft for v1.0.0 (switchboard-dev): ADR 0002 (control ops + session binding),
   schemas in `contracts/schemas/`, five fixtures in `contracts/fixtures/`, rules in `contracts/README.md`.
   All fixture frames validate against the schemas.
