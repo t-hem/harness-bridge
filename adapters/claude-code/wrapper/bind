@@ -1,0 +1,67 @@
+#!/usr/bin/env node
+// Hosts the session binding for one Claude Code process, which runs as this wrapper's child and
+// owns the terminal directly. Hooks and the receive_message MCP server reach the wrapper through
+// a private socket in the launch's state directory.
+// Usage: bind --socket PATH --session ID --generation N --cwd DIR --state-dir DIR -- claude [ARGS...]
+import { spawn } from "node:child_process";
+import { rmSync } from "node:fs";
+import net from "node:net";
+import path from "node:path";
+import { BindingRuntime } from "harness-bridge/binding";
+import { ClaudeSession } from "../lib/session.mjs";
+
+const argv = process.argv.slice(2);
+const sep = argv.indexOf("--");
+const own = argv.slice(0, sep);
+const [harness, ...harnessArgs] = argv.slice(sep + 1);
+const opt = (name) => { const i = own.indexOf(name); return i >= 0 ? own[i + 1] : undefined; };
+const session = { id: opt("--session"), generation: Number(opt("--generation")) };
+const socketPath = opt("--socket");
+const stateDir = opt("--state-dir");
+const hookSocket = path.join(stateDir, "hooks.sock");
+const capabilities = (opt("--capabilities") ?? "launch,observe,attention,deliver,observeInput").split(",");
+
+// Hooks talk to us before the binding is up; start the hook channel first.
+let claude;
+const hookServer = net.createServer((sock) => {
+  let buf = "";
+  let replied = false;
+  const reply = (r) => { if (!replied && !sock.destroyed) { replied = true; sock.end(JSON.stringify(r) + "\n"); } };
+  sock.setEncoding("utf8");
+  sock.on("error", () => {});
+  sock.on("data", (d) => {
+    buf += d;
+    const nl = buf.indexOf("\n");
+    if (nl < 0 || replied) return;
+    let req;
+    try { req = JSON.parse(buf.slice(0, nl)); } catch { return reply({ exit: 0 }); }
+    if (!claude) return reply({ exit: 0 });
+    if (req.kind === "listen") claude.listen(reply, (fn) => sock.on("close", fn));
+    else if (req.kind === "content") reply({ content: claude.content(req.id) });
+    else if (req.kind === "event") { try { reply(claude.event(req.event ?? {})); } catch { reply({ exit: 0 }); } }
+    else reply({ exit: 0 });
+  });
+});
+rmSync(hookSocket, { force: true });
+await new Promise((r) => hookServer.listen(hookSocket, r));
+
+const env = { ...process.env, HB_CLAUDE_HOOK_SOCKET: hookSocket, HARNESS_BRIDGE_SOCKET: socketPath, HARNESS_BRIDGE_SESSION: session.id };
+const child = spawn(harness, harnessArgs, { stdio: "inherit", env });
+let runtime;
+runtime = new BindingRuntime({
+  adapterId: "claude-code", adapterRevision: 1, capabilities, harnessPid: child.pid, session, socketPath,
+  cwd: opt("--cwd") ?? process.cwd(), profile: process.env.CLAUDE_CONFIG_DIR ?? null,
+  driver: { dispatch: (d) => claude.dispatch(d), observeInput: (data) => claude.observeInput(data) },
+});
+claude = new ClaudeSession(runtime);
+await runtime.start();
+
+// Ctrl-C and window changes reach Claude Code directly through the terminal.
+process.on("SIGINT", () => {});
+for (const sig of ["SIGTERM", "SIGHUP"]) process.on(sig, () => child.kill(sig));
+child.on("exit", async (code, signal) => {
+  hookServer.close();
+  rmSync(hookSocket, { force: true });
+  await runtime.end(signal ? "signal" : "exit", code, signal);
+  process.exit(code ?? 1);
+});

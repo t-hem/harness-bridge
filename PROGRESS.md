@@ -14,6 +14,12 @@ Kept current at every step so work can resume after an interruption. Newest entr
 
 ## Log
 
+- 2026-12-23: **Claude Code adapter** (switchboard-dev): `adapters/claude-code`, ported from Switchboard
+  (wake delivery through asyncRewake plus `receive_message` MCP tool with digest acknowledgement, attention,
+  conversation confirmation, turns, observeInput dismissal, MCP binding with `${ENV}` secrets, tool policy,
+  instructions, exact resume). Delivery check passes against real Claude Code 2.1.357. Still to do: title
+  detection; self-hosted plugin mode; `injectContext` (Wren). **Next:** Pi adapter, then Switchboard
+  integration (Claude and Pi first), then Codex and Vibe.
 - 2026-12-23: Sample adapter plus synthetic harness (switchboard-dev): `adapters/sample`, with control entry,
   wrapper hosting the binding, and delivery check. Repo root is now an npm workspace, so adapters import
   `harness-bridge/binding` and `harness-bridge/adapter`; the npm package ships `adapters/`. Discovery, control

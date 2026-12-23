@@ -1,0 +1,11 @@
+{
+  "id": "claude-code",
+  "name": "Claude Code",
+  "revision": 1,
+  "entry": "./adapter",
+  "executables": ["claude"],
+  "platforms": ["linux"],
+  "capabilities": ["launch", "resume", "observe", "attention", "deliver", "mcp", "instructions", "toolPolicy", "observeInput"],
+  "checks": [{ "id": "delivery", "entry": "./checks/delivery", "gates": ["deliver"] }],
+  "minHarnessVersion": "2.1.0"
+}

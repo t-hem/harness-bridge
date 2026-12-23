@@ -1,0 +1,122 @@
+// Translates Claude Code hook events into binding runtime calls, and runs the wake-based delivery:
+// a waiting asyncRewake listener is released with a message naming the delivery, the model reads
+// the content through the receive_message tool, and PostToolUse confirms the exact content.
+import { createHash } from "node:crypto";
+
+export const TOOL = "mcp__harness_bridge__receive_message";
+const sha = (s) => createHash("sha256").update(s).digest("hex");
+const ASK_TOOLS = new Set(["AskUserQuestion"]);
+
+export class ClaudeSession {
+  #rt;
+  #listener = null;      // reply function of the waiting asyncRewake hook
+  #pending = null;       // { id, reason } startup/clear session not yet confirmed by a turn
+  #inFlight = null;      // { id, content, digest }
+
+  constructor(runtime) { this.#rt = runtime; }
+
+  /** HarnessDriver.dispatch */
+  async dispatch(d) {
+    if (!this.#listener) return "deferred";
+    this.#confirm();
+    this.#inFlight = { id: d.deliveryId, content: d.content, digest: sha(d.content) };
+    const release = this.#listener;
+    this.#listener = null;
+    this.#rt.setReady(false);
+    release({ exit: 2, stderr: `A new message is waiting for you in this session. Call ${TOOL} with id ${d.deliveryId} and respond to the message it returns.` });
+    this.#rt.turnStarted("delivery", d.deliveryId);
+    return "dispatched";
+  }
+
+  /** HarnessDriver.observeInput: Esc or a "No" choice in a dialog fires no hook, so keystrokes that answer a dialog clear attention. */
+  observeInput(data) {
+    const s = data.toString("utf8");
+    if (s.includes("\r") || s === "\x1b" || /^[1-9]$/.test(s)) this.#rt.attentionResolved();
+  }
+
+  /** A listener hook connected. reply is called once, possibly days later. */
+  listen(reply, onClose) {
+    if (this.#listener) { reply({ exit: 0 }); return; }
+    this.#listener = reply;
+    onClose(() => { if (this.#listener === reply) { this.#listener = null; this.#rt.setReady(false); } });
+    this.#rt.setReady(true);
+  }
+
+  content(id) {
+    return this.#inFlight && this.#inFlight.id === id ? this.#inFlight.content : null;
+  }
+
+  #confirm() {
+    if (!this.#pending) return;
+    const { id, reason } = this.#pending;
+    this.#pending = null;
+    this.#rt.setConversation(id, reason);
+  }
+
+  /** One hook event. Returns the hook process's reply. */
+  event(e) {
+    const name = e.hook_event_name;
+    const agent = typeof e.agent_id === "string" && e.agent_id ? e.agent_id : null;
+    const key = agent ? "agent:" + agent : "main";
+    switch (name) {
+      case "SessionStart": {
+        if (agent || typeof e.session_id !== "string") break;
+        this.#rt.attentionResolved();
+        if (e.source === "resume") { this.#pending = null; this.#rt.setConversation(e.session_id, "resume"); }
+        else if (e.source === "compact") { /* same conversation */ }
+        else if (e.session_id !== this.#rt.conversationId) this.#pending = { id: e.session_id, reason: e.source === "clear" ? "clear" : "start" };
+        this.#rt.setIdle();
+        break;
+      }
+      case "UserPromptSubmit":
+        if (agent) break;
+        this.#rt.attentionResolved("main");
+        this.#confirm();
+        this.#rt.turnStarted("user");
+        break;
+      case "Stop":
+        if (agent) break;
+        this.#rt.attentionResolved("main");
+        this.#rt.turnCompleted();
+        break;
+      case "StopFailure": {
+        if (agent) break;
+        this.#rt.attentionResolved("main");
+        const message = String(e.last_assistant_message || e.error_details || e.error || "The model turn failed");
+        this.#rt.turnFailed({ code: "adapter_error", message, retryable: true });
+        break;
+      }
+      case "PermissionRequest":
+        this.#rt.attentionRequested(key, ASK_TOOLS.has(e.tool_name) ? "question" : "approval");
+        break;
+      case "PostToolUse":
+        this.#rt.attentionResolved(key);
+        if (!agent && e.tool_name === TOOL) this.#confirmDelivery(e);
+        break;
+      case "PostToolUseFailure":
+      case "PermissionDenied":
+        this.#rt.attentionResolved(key);
+        break;
+      case "SubagentStop":
+        this.#rt.attentionResolved(key);
+        break;
+      case "Notification":
+        if (e.notification_type === "elicitation_dialog") this.#rt.attentionRequested("elicitation", "question");
+        else if (String(e.notification_type ?? "").startsWith("elicitation_")) this.#rt.attentionResolved("elicitation");
+        break;
+    }
+    return { exit: 0 };
+  }
+
+  #confirmDelivery(e) {
+    const item = this.#inFlight;
+    if (!item || e.tool_input?.id !== item.id) return;
+    let response = e.tool_response;
+    if (response && typeof response === "object" && !Array.isArray(response)) response = response.content;
+    if (!Array.isArray(response) || response.length !== 1) return;
+    const block = response[0];
+    if (!block || block.type !== "text" || typeof block.text !== "string" || sha(block.text) !== item.digest) return;
+    this.#inFlight = null;
+    this.#rt.acknowledge(item.id);
+  }
+}

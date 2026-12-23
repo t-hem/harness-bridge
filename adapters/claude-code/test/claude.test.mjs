@@ -1,0 +1,156 @@
+// Claude Code adapter: hook-event translation and the wake delivery against a real BindingRuntime
+// (no Claude Code needed), launch plans, and the real delivery check when claude is installed.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { BindingRuntime } from "harness-bridge/binding";
+import { discoverAdapters, prepare, runCheck } from "harness-bridge/host";
+import { BindingClient } from "harness-bridge";
+import { ClaudeSession, TOOL } from "../lib/session.mjs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const adapter = () => discoverAdapters([path.resolve(here, "../..")]).byId("claude-code");
+const settle = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+const tmp = () => mkdtempSync(path.join(os.tmpdir(), "hb-claude-"));
+
+async function rig() {
+  const dir = tmp();
+  let session;
+  const runtime = new BindingRuntime({
+    adapterId: "claude-code", adapterRevision: 1, capabilities: ["launch", "observe", "attention", "deliver", "observeInput"],
+    harnessPid: process.pid, session: { id: "s1", generation: 1 }, socketPath: path.join(dir, "b.sock"), registryDir: path.join(dir, "reg"),
+    driver: { dispatch: (d) => session.dispatch(d), observeInput: (b) => session.observeInput(b) },
+  });
+  session = new ClaudeSession(runtime);
+  await runtime.start();
+  const client = await BindingClient.connect(runtime.socketPath, { client: "t", role: "owner" });
+  const events = [];
+  client.onEvent((e) => events.push(e));
+  await client.subscribe();
+  const done = async () => { client.close(); await runtime.end("exit", 0); rmSync(dir, { recursive: true, force: true }); };
+  return { runtime, session, client, events, done };
+}
+
+test("a startup session is reported only once a turn confirms it", async () => {
+  const r = await rig();
+  try {
+    r.session.event({ hook_event_name: "SessionStart", session_id: "A", source: "startup" });
+    await settle();
+    assert.equal((await r.client.snapshot()).conversationId, null);
+    r.session.event({ hook_event_name: "UserPromptSubmit", session_id: "A" });
+    r.session.event({ hook_event_name: "Stop", session_id: "A" });
+    await settle();
+    assert.deepEqual(r.events.map((e) => e.type), ["conversation.changed", "turn.started", "turn.completed"]);
+    assert.equal(r.events[0].data.reason, "start");
+    // /clear starts B; it only counts once used.
+    r.session.event({ hook_event_name: "SessionStart", session_id: "B", source: "clear" });
+    assert.equal(r.runtime.conversationId, "A");
+    r.session.event({ hook_event_name: "UserPromptSubmit", session_id: "B" });
+    assert.equal(r.runtime.conversationId, "B");
+    // /resume of A is real immediately; compaction changes nothing.
+    r.session.event({ hook_event_name: "SessionStart", session_id: "A", source: "resume" });
+    r.session.event({ hook_event_name: "SessionStart", session_id: "A", source: "compact" });
+    await settle();
+    assert.deepEqual(r.events.filter((e) => e.type === "conversation.changed").map((e) => [e.data.conversationId, e.data.reason]), [["A", "start"], ["B", "clear"], ["A", "resume"]]);
+  } finally { await r.done(); }
+});
+
+test("attention: approvals, questions, subagents, elicitation, keystroke dismissal", async () => {
+  const r = await rig();
+  try {
+    r.session.event({ hook_event_name: "PermissionRequest", tool_name: "Bash" });
+    r.session.event({ hook_event_name: "PermissionRequest", tool_name: "AskUserQuestion", agent_id: "x" });
+    let snap = await r.client.snapshot();
+    assert.deepEqual(snap.attention.map((a) => [a.key, a.kind]).sort(), [["agent:x", "question"], ["main", "approval"]]);
+    r.session.event({ hook_event_name: "PostToolUse", tool_name: "Bash" });
+    snap = await r.client.snapshot();
+    assert.deepEqual(snap.attention.map((a) => a.key), ["agent:x"]);
+    r.session.event({ hook_event_name: "SubagentStop", agent_id: "x" });
+    r.session.event({ hook_event_name: "Notification", notification_type: "elicitation_dialog" });
+    assert.equal((await r.client.snapshot()).attention[0].key, "elicitation");
+    r.session.event({ hook_event_name: "Notification", notification_type: "elicitation_complete" });
+    assert.equal((await r.client.snapshot()).attention.length, 0);
+    // Esc on a dialog fires no hook: the owner's forwarded keystroke clears it. Arrows do not.
+    r.session.event({ hook_event_name: "PermissionRequest", tool_name: "Bash" });
+    await r.client.observeInput(Buffer.from("\x1b[B"));
+    assert.equal((await r.client.snapshot()).attention.length, 1);
+    await r.client.observeInput(Buffer.from("\x1b"));
+    assert.equal((await r.client.snapshot()).attention.length, 0);
+  } finally { await r.done(); }
+});
+
+test("wake delivery: waits for a listener, wakes once, acknowledges only the exact content", async () => {
+  const r = await rig();
+  try {
+    r.session.event({ hook_event_name: "SessionStart", session_id: "A", source: "startup" });
+    const receipt = await r.client.deliver({ content: "Please review", idempotencyKey: "k1" });
+    await settle();
+    assert.equal((await r.client.deliveryStatus(receipt.deliveryId)).state, "queued", "no listener yet");
+    let woke;
+    r.session.listen((reply) => { woke = reply; }, () => {});
+    await settle();
+    assert.equal(woke.exit, 2);
+    assert.match(woke.stderr, new RegExp(`${TOOL} with id ${receipt.deliveryId}`));
+    assert.equal(r.runtime.conversationId, "A", "a delivered first turn confirms the conversation");
+    assert.equal(r.session.content(receipt.deliveryId), "Please review");
+    assert.equal(r.session.content("other"), null);
+    const result = (text) => ({ hook_event_name: "PostToolUse", tool_name: TOOL, tool_input: { id: receipt.deliveryId }, tool_response: [{ type: "text", text }] });
+    r.session.event(result("tampered"));
+    assert.equal((await r.client.deliveryStatus(receipt.deliveryId)).state, "uncertain");
+    r.session.event(result("Please review"));
+    assert.equal((await r.client.deliveryStatus(receipt.deliveryId)).state, "delivered");
+    assert.equal(createHash("sha256").update("x").digest("hex").length, 64);
+    const started = r.events.find((e) => e.type === "turn.started");
+    assert.deepEqual(started.data, { origin: "delivery", deliveryId: receipt.deliveryId });
+    // A second listener while one waits is told to exit.
+    let first, second;
+    r.session.listen((x) => { first = x; }, () => {});
+    r.session.listen((x) => { second = x; }, () => {});
+    assert.equal(first, undefined);
+    assert.deepEqual(second, { exit: 0 });
+  } finally { await r.done(); }
+});
+
+test("launch plans: hooks, MCP config with secret references, tool policy, resume", async () => {
+  const a = adapter();
+  const dir = tmp();
+  try {
+    const base = { session: { id: "s1", generation: 1 }, executable: "/usr/bin/claude", cwd: dir, mode: "managed", binding: { socket: path.join(dir, "b.sock") }, stateDir: dir,
+      model: "opus", instructions: "Be brief", prompt: "Start",
+      mcpServers: [{ name: "relay", transport: "http", url: "http://127.0.0.1:9/mcp", headers: { Authorization: { env: "RELAY_TOKEN" } } }],
+      toolPolicy: { allow: ["Read", "relay.post"] } };
+    const plan = await prepare(a, base, { env: process.env });
+    const args = plan.argv.slice(plan.argv.indexOf("--") + 1);
+    assert.equal(args[0], "/usr/bin/claude");
+    assert.ok(args.includes("--strict-mcp-config"));
+    assert.deepEqual(args.slice(args.indexOf("--tools"), args.indexOf("--tools") + 4), ["--tools", "Read", "--permission-mode", "dontAsk"]);
+    assert.equal(args[args.indexOf("--allowedTools") + 1], `${TOOL},Read,mcp__relay__post`);
+    assert.deepEqual(args.slice(-2), ["--", "Start"]);
+    const mcp = JSON.parse(readFileSync(path.join(dir, "claude-mcp.json"), "utf8"));
+    assert.equal(mcp.mcpServers.relay.headers.Authorization, "${RELAY_TOKEN}");
+    assert.ok(mcp.mcpServers.harness_bridge.args[0].endsWith("mcp/server.mjs"));
+    const settings = JSON.parse(readFileSync(path.join(dir, "claude-settings.json"), "utf8"));
+    assert.equal(settings.hooks.Stop[0].hooks[1].asyncRewake, true);
+    const resume = await prepare(a, { ...base, prompt: undefined, mode: "interactive", conversationId: "abc" }, { env: process.env });
+    const rargs = resume.argv.slice(resume.argv.indexOf("--") + 1);
+    assert.deepEqual(rargs.slice(-2), ["--resume", "abc"]);
+    assert.ok(!rargs.includes("--strict-mcp-config"));
+    await assert.rejects(prepare(a, { ...base, extraArgs: ["--settings", "x"] }, { env: process.env }), (e) => e.code === "invalid_input");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+let claude = null;
+try { claude = execFileSync("sh", ["-c", "command -v claude"], { encoding: "utf8" }).trim() || null; } catch { claude = null; }
+
+test("delivery check against the installed Claude Code", { skip: claude ? false : "claude is not installed" }, async () => {
+  const w = tmp();
+  try {
+    const r = await runCheck(adapter(), "delivery", { executable: claude, workdir: w, timeoutMs: 60000 }, { env: process.env });
+    assert.equal(r.result, "pass", `${r.detail}\n${r.diagnostics ?? ""}`);
+  } finally { rmSync(w, { recursive: true, force: true }); }
+});
