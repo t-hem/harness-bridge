@@ -11,7 +11,8 @@
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
     "./binding": { "types": "./dist/binding/index.d.ts", "default": "./dist/binding/index.js" },
     "./host": { "types": "./dist/host.d.ts", "default": "./dist/host.js" },
-    "./adapter": { "types": "./dist/adapter.d.ts", "default": "./dist/adapter.js" }
+    "./adapter": { "types": "./dist/adapter.d.ts", "default": "./dist/adapter.js" },
+    "./checkkit": { "types": "./dist/checkkit.d.ts", "default": "./dist/checkkit.js" }
   },
   "files": ["dist", "contracts", "adapters"],
   "scripts": {

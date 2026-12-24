@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+// Delivery check for Pi launched through this adapter's plan: the installed pi in a private tmux
+// server, with an isolated agent directory whose only model is a local stand-in for the
+// Anthropic Messages API. Deliver one message as the binding owner. Pass only if the model
+// received the exact text and the binding reported the receipt as delivered.
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { runCheckEntry } from "harness-bridge/adapter";
+import { BindingClient } from "harness-bridge";
+import { fakeAnthropic, privateTmux, deliverAndWait, waitFor } from "harness-bridge/checkkit";
+
+const dir = path.dirname(fileURLToPath(import.meta.url));
+
+/** An agent directory with one provider pointing at the fake model, and nothing else. */
+export function isolatedAgentDir(workdir, origin) {
+  const agent = path.join(workdir, "pi-agent");
+  mkdirSync(agent, { recursive: true, mode: 0o700 });
+  writeFileSync(path.join(agent, "models.json"), JSON.stringify({ providers: { fake: {
+    baseUrl: origin, api: "anthropic-messages", apiKey: "fixture-" + randomUUID(),
+    models: [{ id: "cheap", name: "cheap", cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }],
+  } } }));
+  writeFileSync(path.join(agent, "settings.json"), JSON.stringify({ defaultProvider: "fake", defaultModel: "cheap" }));
+  return agent;
+}
+
+await runCheckEntry(async ({ executable, workdir, timeoutMs }) => {
+  let version;
+  try { version = /(\d+\.\d+\.\d+)/.exec(execFileSync(executable, ["--version"], { encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "pipe"] }))?.[1]; }
+  catch { return { result: "unavailable", detail: `${executable} --version failed` }; }
+  const model = await fakeAnthropic();
+  const tmux = privateTmux(workdir);
+  try {
+    const agent = isolatedAgentDir(workdir, model.origin);
+    const state = path.join(workdir, "state");
+    const run = path.join(workdir, "run");
+    for (const d of [state, run]) mkdirSync(d, { recursive: true, mode: 0o700 });
+    const sock = path.join(run, "b.sock");
+    const req = { session: { id: "check", generation: 1 }, executable, cwd: workdir, mode: "interactive", model: "fake/cheap", binding: { socket: sock }, stateDir: state };
+    const { result: plan } = JSON.parse(execFileSync(path.join(dir, "..", "adapter"), ["prepareLaunch"], { input: JSON.stringify(req), encoding: "utf8" }));
+    const env = { PATH: process.env.PATH, HOME: process.env.HOME, TERM: "xterm-256color", XDG_RUNTIME_DIR: workdir, PI_CODING_AGENT_DIR: agent, PI_OFFLINE: "1", ...plan.env };
+    // --no-extensions keeps the operator's own extensions out; the plan's explicit -e still loads.
+    tmux.start(env, [...plan.argv, "--no-extensions"]);
+    const deadline = Date.now() + timeoutMs;
+    const client = await waitFor(() => BindingClient.connect(sock, { client: "check", role: "owner", timeoutMs: 2000 }), deadline);
+    if (!client) return { result: "fail", version, detail: "the binding socket never answered", diagnostics: tmux.screen() };
+    const r = await deliverAndWait(client, model, deadline);
+    client.close();
+    return r.ok ? { result: "pass", version, detail: r.detail } : { result: "fail", version, detail: r.detail, diagnostics: tmux.screen() };
+  } finally {
+    await tmux.stop();
+    model.server.close();
+  }
+});

@@ -107,6 +107,7 @@ export class BindingRuntime {
   #hadActivity = false;
   #ended = false;
   #pumping = false;
+  #contextWaiters = new Set<() => void>();
 
   constructor(opts: RuntimeOptions) {
     this.#opts = opts;
@@ -256,6 +257,27 @@ export class BindingRuntime {
   }
 
   get conversationId(): string | null { return this.#conversationId; }
+
+  /**
+   * The harness may now accept a delivery it deferred (e.g. the operator cleared a draft).
+   * Harmless when nothing is queued.
+   */
+  retryDeferred(): void { this.#pump(); }
+
+  /**
+   * Give subscribers a bounded chance to react to an event that was just emitted (typically the
+   * conversation.changed that confirms a new conversation) before the harness reads context.
+   * Resolves at once when no subscriber is attached, else at the first injectContext or after
+   * timeoutMs. Use it only at a point where the harness waits for the adapter anyway.
+   */
+  awaitContext(timeoutMs = 300): Promise<void> {
+    if (![...this.#conns].some((c) => c.subscribed)) return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = () => { clearTimeout(timer); this.#contextWaiters.delete(done); resolve(); };
+      const timer = setTimeout(done, timeoutMs);
+      this.#contextWaiters.add(done);
+    });
+  }
 
   /** The harness process ended. Emits session.ended, settles the queue and closes the socket. */
   async end(reason: "exit" | "signal" | "unknown", exitCode: number | null = null, signal: string | null = null): Promise<void> {
@@ -418,6 +440,7 @@ export class BindingRuntime {
         const { key, content, scope } = f.args as { key: string; content: string | null; scope: "nextTurn" | "nextAction" | "everyTurn" };
         if (scope === "nextAction" && !this.#opts.capabilities.includes("injectContext.nextAction")) throw err("unsupported", "nextAction context is not supported by this harness");
         if (content === null) this.#slots.delete(key); else this.#slots.set(key, { content, scope });
+        for (const wake of this.#contextWaiters) wake();
         return { accepted: true };
       }
       case "whoami": {

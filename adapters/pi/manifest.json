@@ -1,0 +1,11 @@
+{
+  "id": "pi",
+  "name": "Pi",
+  "revision": 1,
+  "entry": "./adapter",
+  "executables": ["pi"],
+  "platforms": ["linux"],
+  "capabilities": ["launch", "resume", "observe", "attention", "deliver", "deliver.interrupt", "mcp", "instructions", "toolPolicy", "injectContext", "injectContext.nextAction", "selfHost"],
+  "checks": [{ "id": "delivery", "entry": "./checks/delivery", "gates": ["deliver"] }],
+  "minHarnessVersion": "1.11.0"
+}

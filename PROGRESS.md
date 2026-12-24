@@ -14,6 +14,11 @@ Kept current at every step so work can resume after an interruption. Newest entr
 
 ## Log
 
+- 2026-12-23: **Pi adapter** (switchboard-dev): `adapters/pi`, an in-process extension that hosts the binding.
+  It covers launched and self-hosted bindings, deliveries with followUp/steer and draft deferral, turns via agent_settled, attention,
+  titles from session names, injectContext, and MCP via registerMcpServer. The real `delivery` check passes on Pi 1.11.0.
+  Runtime gained `retryDeferred()` and `awaitContext()`. The shared check helpers moved to `harness-bridge/checkkit`.
+  Root `npm test`: 20 + 23 green. **Next:** the Claude bounded hold (agreed with Wren), then Switchboard integration.
 - 2026-12-23: **Claude Code self-hosted mode** (switchboard-dev): a generated Claude Code plugin
   (`adapters/claude-code/plugin/install.mjs`) whose hooks start a detached sidecar binding for a claude nobody
   launched, after the registry check. A PreToolUse hook allows the adapter's own tool. Second check

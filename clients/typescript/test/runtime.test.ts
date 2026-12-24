@@ -99,6 +99,45 @@ test("immediate goes before active; deferred goes back in the queue", async () =
   } finally { await h.runtime.end("exit", 0); rmSync(h.dir, { recursive: true, force: true }); }
 });
 
+test("retryDeferred retries a deferred delivery without any state change", async () => {
+  const h = await setup();
+  try {
+    const c = await connect(h);
+    h.next = "deferred";
+    h.runtime.setReady(true);
+    h.runtime.setIdle();
+    await c.deliver({ content: "d1", idempotencyKey: "d1" });
+    await settle();
+    assert.equal(h.dispatched.length, 1);
+    h.next = "dispatched";
+    h.runtime.retryDeferred();
+    await settle();
+    assert.deepEqual(h.dispatched.map((d) => d.content), ["d1", "d1"]);
+    h.runtime.retryDeferred(); // nothing queued: no third dispatch
+    await settle();
+    assert.equal(h.dispatched.length, 2);
+  } finally { await h.runtime.end("exit", 0); rmSync(h.dir, { recursive: true, force: true }); }
+});
+
+test("awaitContext: immediate without subscribers, wakes on injectContext, else times out", async () => {
+  const h = await setup();
+  try {
+    let t = Date.now();
+    await h.runtime.awaitContext(1000);
+    assert.ok(Date.now() - t < 100, "no subscriber: no wait");
+    const c = await connect(h);
+    await c.subscribe();
+    t = Date.now();
+    const waiting = h.runtime.awaitContext(2000);
+    setTimeout(() => void c.injectContext({ key: "k", content: "x", scope: "nextTurn" }), 50);
+    await waiting;
+    assert.ok(Date.now() - t < 1000, "woken by injectContext");
+    t = Date.now();
+    await h.runtime.awaitContext(120);
+    assert.ok(Date.now() - t >= 100, "times out");
+  } finally { await h.runtime.end("exit", 0); rmSync(h.dir, { recursive: true, force: true }); }
+});
+
 test("a conversation switch fails deliveries that named the old one", async () => {
   const h = await setup();
   try {
