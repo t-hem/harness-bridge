@@ -1,0 +1,11 @@
+{
+  "id": "codex",
+  "name": "Codex CLI",
+  "revision": 1,
+  "entry": "./adapter",
+  "executables": ["codex"],
+  "platforms": ["linux"],
+  "capabilities": ["launch", "resume", "observe", "attention", "deliver", "deliver.interrupt", "mcp", "instructions"],
+  "checks": [{ "id": "delivery", "entry": "./checks/delivery", "gates": ["deliver"] }],
+  "minHarnessVersion": "0.174.0"
+}

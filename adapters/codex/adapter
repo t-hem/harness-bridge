@@ -1,0 +1,87 @@
+#!/usr/bin/env node
+// Control operations for the Codex CLI. A launch runs the TUI against its own app-server through
+// wrapper/bind, which proxies the TUI's app-server connection and hosts the binding.
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { runControl, adapterError } from "harness-bridge/adapter";
+
+const dir = path.dirname(fileURLToPath(import.meta.url));
+const manifest = JSON.parse(readFileSync(path.join(dir, "manifest.json"), "utf8"));
+
+function versionOf(executable) {
+  const out = execFileSync(executable, ["--version"], { encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "ignore"] });
+  return /(\d+\.\d+\.\d+)/.exec(out)?.[1] ?? null;
+}
+const newer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return true; };
+
+// TOML values. JSON strings are valid TOML basic strings.
+const str = (s) => JSON.stringify(s);
+const KEY = /^[A-Za-z0-9_-]+$/;
+const table = (o) => "{" + Object.entries(o).map(([k, v]) => `${KEY.test(k) ? k : str(k)}=${v}`).join(",") + "}";
+
+/** One `-c mcp_servers.NAME={...}` override. Secrets stay in the environment by name. */
+function mcpOverride(s) {
+  if (!KEY.test(s.name)) throw adapterError("invalid_input", `MCP server name ${s.name} is not a plain identifier`);
+  const fields = {};
+  if (s.transport === "http") {
+    fields.url = str(s.url);
+    const plain = {}, fromEnv = {};
+    for (const [k, v] of Object.entries(s.headers ?? {})) (typeof v === "string" ? plain : fromEnv)[k] = str(typeof v === "string" ? v : v.env);
+    if (Object.keys(plain).length) fields.http_headers = table(plain);
+    if (Object.keys(fromEnv).length) fields.env_http_headers = table(fromEnv);
+  } else {
+    fields.command = str(s.command);
+    fields.args = "[" + (s.args ?? []).map(str).join(",") + "]";
+    const plain = {}, passed = [];
+    for (const [k, v] of Object.entries(s.env ?? {})) {
+      if (typeof v === "string") plain[k] = str(v);
+      else if (v.env === k) passed.push(str(k));
+      else throw adapterError("invalid_input", `Codex passes environment variables to MCP servers by their own name: ${k} cannot come from ${v.env}`);
+    }
+    if (Object.keys(plain).length) fields.env = table(plain);
+    if (passed.length) fields.env_vars = "[" + passed.join(",") + "]";
+  }
+  return ["-c", `mcp_servers.${s.name}=${table(fields)}`];
+}
+
+function plan(req, resume) {
+  const caps = manifest.capabilities.filter((c) => c !== "resume" || resume);
+  const missing = (req.required ?? []).filter((c) => !caps.includes(c));
+  if (missing.length) throw adapterError("unsupported", `Cannot provide ${missing.join(", ")}`);
+  const flags = [...(req.extraArgs ?? [])];
+  for (const f of ["--remote", "--cd", "-C", "resume", "fork", "exec", "e", "app-server", "mcp-server"])
+    if (flags.includes(f)) throw adapterError("invalid_input", `extraArgs may not contain ${f}; the adapter manages it`);
+  for (const s of req.mcpServers ?? []) flags.push(...mcpOverride(s));
+  // Config overrides reach both the app-server and the TUI (see wrapper/bind).
+  if (req.model) flags.push("-c", `model=${str(req.model)}`);
+  if (req.instructions) flags.push("-c", `developer_instructions=${str(req.instructions)}`);
+  if (resume) flags.push("resume", req.conversationId);
+  if (req.prompt) {
+    if (req.prompt.startsWith("-")) throw adapterError("invalid_input", "A Codex prompt may not start with -; deliver it instead");
+    flags.push(req.prompt);
+  }
+  return {
+    argv: [path.join(dir, "wrapper", "bind"), "--socket", req.binding.socket, "--session", req.session.id, "--generation", String(req.session.generation),
+      "--cwd", req.cwd, "--state-dir", req.stateDir, "--capabilities", caps.join(","), "--", req.executable, ...flags],
+    env: {},
+    cleanup: {},
+    capabilities: caps,
+  };
+}
+
+await runControl({
+  describe: () => ({ id: manifest.id, revision: manifest.revision, capabilities: manifest.capabilities }),
+  probe: (req) => {
+    let version;
+    try { version = versionOf(req.executable); }
+    catch { return { installed: false, capabilities: [], reasons: [{ capability: "launch", message: `${req.executable} --version failed` }] }; }
+    if (!version || !newer(version, manifest.minHarnessVersion))
+      return { installed: true, version: version ?? undefined, capabilities: [], reasons: [{ capability: "launch", message: `Codex ${version ?? "of unknown version"} is older than ${manifest.minHarnessVersion}` }] };
+    return { installed: true, version, capabilities: manifest.capabilities };
+  },
+  prepareLaunch: (req) => plan(req, false),
+  prepareResume: (req) => plan(req, true),
+  cleanup: () => ({}),
+});

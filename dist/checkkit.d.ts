@@ -22,6 +22,12 @@ export interface PrivateTmux {
 }
 export declare function privateTmux(workdir: string): PrivateTmux;
 /** Wait until something answers connect(), e.g. a binding socket. */
+/**
+ * Answers OpenAI-style requests with "ok": the Responses API (Codex) and Chat Completions
+ * (Mistral Vibe and other OpenAI-compatible clients), streamed or not. Model listings get one
+ * model named "cheap". Records request bodies like fakeAnthropic.
+ */
+export declare function fakeOpenAI(): Promise<FakeModel>;
 export declare function waitFor<T>(connect: () => Promise<T>, deadline: number, intervalMs?: number): Promise<T | null>;
 /** Deliver one marked message and wait for both pieces of evidence: the receipt and the model request. */
 export declare function deliverAndWait(client: BindingClient, model: FakeModel, deadline: number): Promise<{

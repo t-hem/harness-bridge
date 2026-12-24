@@ -1,0 +1,5 @@
+#!/bin/sh
+# launch PYTHON RELAY_JSON -- [VIBE ARGS...]: run launch.py with the installed launcher's Python
+# (found by the adapter from the vibe script's shebang), isolated from the environment.
+py="$1"; shift
+exec "$py" -I "$(dirname "$0")/launch.py" "$@"

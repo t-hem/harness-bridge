@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+// Delivery check for Vibe launched through this adapter's plan: the installed vibe in a private
+// tmux server, with an isolated VIBE_HOME whose only provider is a local stand-in for Chat
+// Completions. Deliver one message as the binding owner. Pass only if the model received the
+// exact text and the binding reported the receipt as delivered.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { runCheckEntry } from "harness-bridge/adapter";
+import { BindingClient } from "harness-bridge";
+import { fakeOpenAI, privateTmux, deliverAndWait, waitFor } from "harness-bridge/checkkit";
+
+const dir = path.dirname(fileURLToPath(import.meta.url));
+
+function isolatedVibeHome(workdir, origin) {
+  const home = path.join(workdir, "vibe-home");
+  mkdirSync(home, { recursive: true, mode: 0o700 });
+  writeFileSync(path.join(home, "config.toml"), [
+    `active_model = "cheap"`, `enable_otel = false`,
+    `[[providers]]`, `name = "fixture"`, `api_base = ${JSON.stringify(origin + "/v1")}`, `api_key_env_var = "HB_FIXTURE_KEY"`, `api_style = "openai"`,
+    `[[models]]`, `name = "cheap"`, `provider = "fixture"`, `alias = "cheap"`, "",
+  ].join("\n"));
+  return home;
+}
+
+await runCheckEntry(async ({ executable, workdir, timeoutMs }) => {
+  let version;
+  try { version = /(\d+\.\d+\.\d+)/.exec(execFileSync(executable, ["--version"], { encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "pipe"] }))?.[1]; }
+  catch { return { result: "unavailable", detail: `${executable} --version failed` }; }
+  const model = await fakeOpenAI();
+  const tmux = privateTmux(workdir);
+  try {
+    const home = isolatedVibeHome(workdir, model.origin);
+    const state = path.join(workdir, "state");
+    const run = path.join(workdir, "run");
+    for (const d of [state, run]) mkdirSync(d, { recursive: true, mode: 0o700 });
+    const sock = path.join(run, "b.sock");
+    const req = { session: { id: "check", generation: 1 }, executable, cwd: workdir, mode: "interactive", extraArgs: ["--trust"], binding: { socket: sock }, stateDir: state };
+    const out = JSON.parse(execFileSync(path.join(dir, "..", "adapter"), ["prepareLaunch"], { input: JSON.stringify(req), encoding: "utf8" }));
+    if (!out.ok) return { result: "unavailable", version, detail: out.error.message };
+    const env = { PATH: process.env.PATH, HOME: process.env.HOME, TERM: "xterm-256color", XDG_RUNTIME_DIR: workdir, VIBE_HOME: home, HB_FIXTURE_KEY: "fixture", ...out.result.env };
+    tmux.start(env, out.result.argv);
+    const deadline = Date.now() + timeoutMs;
+    const client = await waitFor(() => BindingClient.connect(sock, { client: "check", role: "owner", timeoutMs: 2000 }), deadline);
+    if (!client) return { result: "fail", version, detail: "the binding socket never answered", diagnostics: tmux.screen() };
+    const r = await deliverAndWait(client, model, deadline);
+    client.close();
+    return r.ok ? { result: "pass", version, detail: r.detail } : { result: "fail", version, detail: r.detail, diagnostics: tmux.screen() };
+  } finally {
+    await tmux.stop();
+    model.server.close();
+    // Vibe leaves read-only plugin package directories; let the caller remove the workdir.
+    try { execFileSync("chmod", ["-R", "u+w", workdir]); } catch { /* best effort */ }
+  }
+});

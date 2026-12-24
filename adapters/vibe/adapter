@@ -1,0 +1,89 @@
+#!/usr/bin/env node
+// Control operations for Mistral Vibe. A launch runs wrapper/launch, which runs wrapper/launch.py
+// with the installed launcher's Python, which starts the TUI with this adapter's relay as its app-server.
+import { execFileSync } from "node:child_process";
+import { closeSync, existsSync, openSync, readFileSync, readSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { runControl, adapterError } from "harness-bridge/adapter";
+
+const dir = path.dirname(fileURLToPath(import.meta.url));
+const manifest = JSON.parse(readFileSync(path.join(dir, "manifest.json"), "utf8"));
+
+/** The Python interpreter in the launcher's shebang, if vibe-app-server sits beside it. */
+export function vibePython(executable) {
+  let fd;
+  try {
+    fd = openSync(executable, "r");
+    const bytes = Buffer.alloc(512);
+    const n = readSync(fd, bytes, 0, bytes.length, 0);
+    const python = /^#!(\/[^\n\r ]*\/python[0-9.]*)\r?\n/.exec(bytes.toString("utf8", 0, n))?.[1];
+    return python && existsSync(path.join(path.dirname(python), "vibe-app-server")) ? python : null;
+  } catch { return null; } finally { if (fd !== undefined) closeSync(fd); }
+}
+
+function versionOf(executable) {
+  const out = execFileSync(executable, ["--version"], { encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "ignore"] });
+  return /(\d+\.\d+\.\d+)/.exec(out)?.[1] ?? null;
+}
+const newer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return true; };
+
+/** Vibe's MCP server entries, for VIBE_MCP_SERVERS. Secrets stay in the environment by name. */
+function mcpServers(list) {
+  return list.map((s) => {
+    if (s.transport === "http") {
+      const headers = {}, fromEnv = Object.entries(s.headers ?? {}).filter(([, v]) => typeof v !== "string");
+      for (const [k, v] of Object.entries(s.headers ?? {})) if (typeof v === "string") headers[k] = v;
+      if (fromEnv.length > 1) throw adapterError("invalid_input", "Vibe takes at most one header from the environment per MCP server");
+      const auth = { type: "static", headers };
+      if (fromEnv.length) Object.assign(auth, { api_key_env: fromEnv[0][1].env, api_key_header: fromEnv[0][0], api_key_format: "{token}" });
+      return { name: s.name, transport: "streamable-http", url: s.url, auth };
+    }
+    const env = {};
+    for (const [k, v] of Object.entries(s.env ?? {})) {
+      if (typeof v === "string") env[k] = v;
+      else if (v.env !== k) throw adapterError("invalid_input", `Vibe passes its own environment to MCP servers: ${k} cannot come from ${v.env}`);
+    }
+    return { name: s.name, transport: "stdio", command: s.command, args: s.args ?? [], env };
+  });
+}
+
+function plan(req, resume) {
+  const python = vibePython(req.executable);
+  if (!python) throw adapterError("unsupported", `${req.executable} is not a Vibe launcher with vibe-app-server beside its Python`);
+  const caps = manifest.capabilities.filter((c) => c !== "resume" || resume);
+  const missing = (req.required ?? []).filter((c) => !caps.includes(c));
+  if (missing.length) throw adapterError("unsupported", `Cannot provide ${missing.join(", ")}`);
+  const flags = [...(req.extraArgs ?? [])];
+  for (const f of ["--resume", "-c", "--continue", "-p", "--prompt", "--prompt-file", "--workdir", "--session-id", "--setup", "mcp", "config", "logout", "update"])
+    if (flags.includes(f)) throw adapterError("invalid_input", `extraArgs may not contain ${f}; the adapter manages it`);
+  // Vibe takes --model for new sessions only and refuses it on --resume; a resumed session keeps its own.
+  if (req.model && !resume) flags.push("--model", req.model);
+  if (resume) flags.push("--resume", req.conversationId);
+  if (req.prompt) {
+    if (req.prompt.startsWith("-")) throw adapterError("invalid_input", "A Vibe prompt may not start with -; deliver it instead");
+    flags.push(req.prompt);
+  }
+  const env = {};
+  // Replaces the configured MCP servers for this session (Vibe's environment layer wins).
+  if (req.mcpServers?.length) env.VIBE_MCP_SERVERS = JSON.stringify(mcpServers(req.mcpServers));
+  const relay = { node: process.execPath, script: path.join(dir, "wrapper", "relay.mjs"), socket: req.binding.socket,
+    session: req.session, cwd: req.cwd, capabilities: caps };
+  return { argv: [path.join(dir, "wrapper", "launch"), python, JSON.stringify(relay), "--", ...flags], env, cleanup: {}, capabilities: caps };
+}
+
+await runControl({
+  describe: () => ({ id: manifest.id, revision: manifest.revision, capabilities: manifest.capabilities }),
+  probe: (req) => {
+    if (!vibePython(req.executable)) return { installed: false, capabilities: [], reasons: [{ capability: "launch", message: "No vibe-app-server beside the launcher's Python" }] };
+    let version;
+    try { version = versionOf(req.executable); }
+    catch { return { installed: false, capabilities: [], reasons: [{ capability: "launch", message: `${req.executable} --version failed` }] }; }
+    if (!version || !newer(version, manifest.minHarnessVersion))
+      return { installed: true, version: version ?? undefined, capabilities: [], reasons: [{ capability: "launch", message: `Vibe ${version ?? "of unknown version"} is older than ${manifest.minHarnessVersion}` }] };
+    return { installed: true, version, capabilities: manifest.capabilities };
+  },
+  prepareLaunch: (req) => plan(req, false),
+  prepareResume: (req) => plan(req, true),
+  cleanup: () => ({}),
+});

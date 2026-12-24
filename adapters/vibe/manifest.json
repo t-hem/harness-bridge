@@ -1,0 +1,11 @@
+{
+  "id": "vibe",
+  "name": "Mistral Vibe",
+  "revision": 1,
+  "entry": "./adapter",
+  "executables": ["vibe"],
+  "platforms": ["linux"],
+  "capabilities": ["launch", "resume", "observe", "attention", "deliver", "mcp"],
+  "checks": [{ "id": "delivery", "entry": "./checks/delivery", "gates": ["deliver"] }],
+  "minHarnessVersion": "3.2.1"
+}
