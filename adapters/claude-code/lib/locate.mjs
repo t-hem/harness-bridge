@@ -22,6 +22,21 @@ function isClaude(pid) {
   } catch { return false; }
 }
 
+/**
+ * Whether that claude runs headless (-p/--print). Print mode waits for async hooks, so a
+ * listener would hold the run open forever; a headless run gets no binding at all.
+ */
+export function printMode(pid) {
+  try {
+    const argv = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0");
+    for (const a of argv.slice(1)) {
+      if (a === "--") break;
+      if (a === "--print" || a === "-p") return true;
+    }
+  } catch { /* gone */ }
+  return false;
+}
+
 /** The nearest Claude Code ancestor of this process. */
 export function claudePid() {
   let pid = process.ppid;
@@ -39,7 +54,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  */
 export async function pluginHookSocket({ start = true } = {}) {
   const pid = claudePid();
-  if (!pid) return null;
+  if (!pid || printMode(pid)) return null;
   const dir = ensureRegistryDir(registryDir());
   let record = findBindingForHarness(pid, dir);
   if (!record && start) {

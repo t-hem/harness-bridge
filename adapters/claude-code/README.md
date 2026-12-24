@@ -49,6 +49,9 @@ by walking up the process tree, and look in the registry for a live binding with
   binding with `launchedBy: "self"`, and polls the pid to notice the exit. A lock file per claude
   pid keeps the hooks of one event from starting two.
 
+Headless runs (`-p`/`--print` in the claude's argv) get no binding: print mode waits for async
+hooks, so a listener would keep the run open forever.
+
 Environment variables are never used for this decision, because a claude started from another
 session's shell inherits them. Under the plugin the tool is
 `mcp__plugin_harness-bridge_bridge__receive_message`. A `PreToolUse` hook allows that one tool,

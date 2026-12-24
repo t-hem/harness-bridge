@@ -210,3 +210,25 @@ test("the prompt that confirms a new conversation waits briefly for a subscriber
     assert.ok(!(later instanceof Promise));
   } finally { await r.done(); }
 });
+
+test("headless claude -p with the plugin finishes and starts no binding", { skip: claude ? false : "claude is not installed" }, async () => {
+  const { fakeAnthropic } = await import("harness-bridge/checkkit");
+  const { isolatedConfig } = await import("../lib/checkkit.mjs");
+  const { spawn } = await import("node:child_process");
+  const { readdirSync } = await import("node:fs");
+  const w = tmp();
+  const model = await fakeAnthropic();
+  try {
+    const { config, key } = isolatedConfig(w);
+    execFileSync(process.execPath, [path.resolve(here, "../plugin/install.mjs"), path.join(w, "plugin")], { stdio: "ignore" });
+    const child = spawn(claude, ["-p", "--model", "cheap", "--plugin-dir", path.join(w, "plugin", "plugins", "harness-bridge"), "say hi"], {
+      cwd: w, stdio: ["ignore", "pipe", "ignore"], timeout: 45000,
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, XDG_RUNTIME_DIR: w, CLAUDE_CONFIG_DIR: config, ANTHROPIC_BASE_URL: model.origin, ANTHROPIC_API_KEY: key, DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" },
+    });
+    const status = await new Promise((r) => child.on("exit", (code) => r(code)));
+    assert.equal(status, 0);
+    let entries = [];
+    try { entries = readdirSync(path.join(w, "harness-bridge")); } catch { /* never created */ }
+    assert.deepEqual(entries.filter((e) => !e.endsWith(".starting")), []);
+  } finally { model.server.close(); rmSync(w, { recursive: true, force: true }); }
+});

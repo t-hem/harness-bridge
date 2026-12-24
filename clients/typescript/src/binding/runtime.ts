@@ -11,7 +11,7 @@ import type { Attention, BindingRecord, BridgeError, Receipt, SessionRef, Snapsh
 import type { EventDataMap, EventType } from "../events.js";
 import { LineSplitter, encodeFrame, isObject } from "../framing.js";
 import { check } from "../validate.js";
-import { ensureRegistryDir, registryDir, removeRecord, writeRecord } from "./registry.js";
+import { MAX_SOCKET_PATH, ensureRegistryDir, registryDir, removeRecord, shortSocketDir, writeRecord } from "./registry.js";
 import { descendsFrom, peerPids } from "./peer.js";
 
 export const BRIDGE_VERSION = "1.0.0-rc.1";
@@ -114,7 +114,10 @@ export class BindingRuntime {
     this.#dir = opts.registryDir ?? registryDir();
     this.launchedBy = opts.session ? "caller" : "self";
     this.session = opts.session ?? { id: "self-" + randomUUID(), generation: 0 };
-    this.socketPath = opts.socketPath ?? path.join(this.#dir, `${this.session.id}.sock`);
+    // A self-hosted socket goes next to its record unless that path is too long for sun_path
+    // (leaving room for adapters' sibling sockets such as "<id>.hooks.sock").
+    const natural = path.join(this.#dir, `${this.session.id}.sock`);
+    this.socketPath = opts.socketPath ?? (Buffer.byteLength(natural) <= MAX_SOCKET_PATH - 8 ? natural : path.join(shortSocketDir(), `${this.session.id}.sock`));
     this.#ready = false;
   }
 
@@ -124,6 +127,8 @@ export class BindingRuntime {
   }
 
   async start(): Promise<void> {
+    // Linux truncates a longer path silently, which would leave a socket nobody can find.
+    if (Buffer.byteLength(this.socketPath) > MAX_SOCKET_PATH) throw new Error(`Socket path is longer than ${MAX_SOCKET_PATH} bytes: ${this.socketPath}`);
     ensureRegistryDir(this.#dir);
     mkdirSync(path.dirname(this.socketPath), { recursive: true, mode: 0o700 });
     rmSync(this.socketPath, { force: true });

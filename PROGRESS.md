@@ -14,6 +14,7 @@ Kept current at every step so work can resume after an interruption. Newest entr
 
 ## Log
 
+- 2026-12-23: Fixes from Wren's end-to-end test. The Claude plugin now skips headless `claude -p`, whose print mode waits for async hooks. The runtime refuses socket paths over 107 bytes, which Linux truncates silently. Self-hosted sockets fall back to `/tmp/hb-<uid>/` when the registry path is too long.
 - 2026-12-23: Claude: the confirming UserPromptSubmit waits on `awaitContext` (agreed with Wren), closing the first-turn identity gap.
 - 2026-12-23: **Pi adapter** (switchboard-dev): `adapters/pi`, an in-process extension that hosts the binding.
   It covers launched and self-hosted bindings, deliveries with followUp/steer and draft deferral, turns via agent_settled, attention,

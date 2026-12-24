@@ -251,3 +251,18 @@ test("whoami answers a process inside the harness tree and refuses others", asyn
     c.close();
   } finally { await rt.end("exit", 0); sleeper.kill("SIGTERM"); rmSync(other, { recursive: true, force: true }); }
 });
+
+test("socket paths: a long self-hosted path falls back to a short private dir; a long given path is refused", async () => {
+  const long = path.join(mkdtempSync(path.join(os.tmpdir(), "hb-long-")), "x".repeat(90));
+  const driver = { dispatch: async () => "deferred" as const };
+  const self = new BindingRuntime({ adapterId: "t", adapterRevision: 1, capabilities: [], harnessPid: process.pid, registryDir: long, driver });
+  assert.ok(Buffer.byteLength(self.socketPath) <= 107);
+  assert.ok(self.socketPath.startsWith(`/tmp/hb-${process.getuid!()}/`));
+  await self.start();
+  assert.equal(listRecords(long)[0]!.socket, self.socketPath);
+  await self.end("exit", 0);
+  const given = new BindingRuntime({ adapterId: "t", adapterRevision: 1, capabilities: [], harnessPid: process.pid, registryDir: long, driver,
+    session: { id: "s", generation: 1 }, socketPath: path.join(long, "b.sock") });
+  await assert.rejects(given.start(), /longer than 107/);
+  rmSync(path.dirname(long), { recursive: true, force: true });
+});
