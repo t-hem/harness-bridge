@@ -146,7 +146,9 @@ export function fakeOpenAI(): Promise<FakeModel> {
           return;
         }
         const chunk = (delta: unknown, finish: string | null, extra = {}) => ({ id, object: "chat.completion.chunk", created, model: "cheap", choices: [{ index: 0, delta, finish_reason: finish }], ...extra });
-        sse(res, [[null, chunk({ role: "assistant", content: "" }, null)], [null, chunk({ content: "ok" }, null)], [null, chunk({}, "stop", { usage })], [null, "[DONE]"]]);
+        // Usage in its own final chunk, as OpenAI sends it with stream_options.include_usage; Vibe needs it.
+        sse(res, [[null, chunk({ role: "assistant", content: "ok" }, null)], [null, chunk({}, "stop")],
+          [null, { id, object: "chat.completion.chunk", created, model: "cheap", choices: [], usage }], [null, "[DONE]"]]);
         return;
       }
       res.writeHead(404).end();

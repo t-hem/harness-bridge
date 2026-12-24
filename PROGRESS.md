@@ -124,3 +124,11 @@ observe, attention, deliver (+interrupt via turn/steer), mcp (SecretRef headers 
 env_http_headers), instructions (developer_instructions) and resume, all verified against codex
 0.180.0 with a fake Responses server. `checkkit` gains `fakeOpenAI` (Responses and Chat Completions).
 
+### 2026-12-23 — Vibe adapter
+
+`adapters/vibe`: the TUI's app-server command is a Node relay (`wrapper/relay.mjs`, set through
+the launcher's `exec_rust_cli` by `wrapper/launch.py`) that hosts the BindingRuntime. observe,
+attention (callback entries), deliver (`session/turn/enqueue`), mcp (`VIBE_MCP_SERVERS`, so no
+private VIBE_HOME and session history stays where it was) and resume, verified against vibe 3.2.9.
+All five harnesses now have adapters; Switchboard S8 (legacy removal) is unblocked on the adapter side.
+
