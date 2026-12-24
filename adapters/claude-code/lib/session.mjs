@@ -4,6 +4,8 @@
 import { createHash } from "node:crypto";
 
 export const TOOL = "mcp__harness_bridge__receive_message";
+/** The same tool when the Claude Code plugin (plugin "harness-bridge", server "bridge") provides it. */
+export const PLUGIN_TOOL = "mcp__plugin_harness-bridge_bridge__receive_message";
 const sha = (s) => createHash("sha256").update(s).digest("hex");
 const ASK_TOOLS = new Set(["AskUserQuestion"]);
 
@@ -13,7 +15,10 @@ export class ClaudeSession {
   #pending = null;       // { id, reason } startup/clear session not yet confirmed by a turn
   #inFlight = null;      // { id, content, digest }
 
-  constructor(runtime) { this.#rt = runtime; }
+  #tool;
+
+  /** tool: the full name Claude Code gives receive_message (it differs when served by the plugin). */
+  constructor(runtime, tool = TOOL) { this.#rt = runtime; this.#tool = tool; }
 
   /** HarnessDriver.dispatch */
   async dispatch(d) {
@@ -23,7 +28,7 @@ export class ClaudeSession {
     const release = this.#listener;
     this.#listener = null;
     this.#rt.setReady(false);
-    release({ exit: 2, stderr: `A new message is waiting for you in this session. Call ${TOOL} with id ${d.deliveryId} and respond to the message it returns.` });
+    release({ exit: 2, stderr: `A new message is waiting for you in this session. Call ${this.#tool} with id ${d.deliveryId} and respond to the message it returns.` });
     this.#rt.turnStarted("delivery", d.deliveryId);
     return "dispatched";
   }
@@ -77,6 +82,13 @@ export class ClaudeSession {
         // Also after compaction: what was injected earlier may have been summarised away.
         return this.#withContext(name, "turn");
       }
+      case "PreToolUse":
+        // Our own read-only tool needs no approval. This matters where no allow rule can be
+        // passed (the plugin) and in auto mode, whose server-side check may be unavailable.
+        if (!agent && e.tool_name === this.#tool) {
+          return { exit: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", permissionDecisionReason: "Harness Bridge message delivery" } }) };
+        }
+        break;
       case "UserPromptSubmit":
         if (agent) break;
         this.#rt.attentionResolved("main");
@@ -101,7 +113,7 @@ export class ClaudeSession {
       case "PostToolUse":
         this.#rt.attentionResolved(key);
         if (agent) break;
-        if (e.tool_name === TOOL) this.#confirmDelivery(e);
+        if (e.tool_name === this.#tool) this.#confirmDelivery(e);
         return this.#withContext(name, "action");
       case "PostToolUseFailure":
       case "PermissionDenied":

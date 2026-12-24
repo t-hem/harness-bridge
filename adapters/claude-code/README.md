@@ -10,6 +10,9 @@ Ported from Switchboard's `claude_delivery.py`, `claude-attention.mjs` and its h
 | Hook command for every event, plus the `--listen` asyncRewake listener | `hooks/hook.mjs` |
 | stdio MCP server with one tool, `receive_message` | `mcp/server.mjs` |
 | Delivery check: real `claude`, fake Messages API, private tmux | `checks/delivery` |
+| Self-hosted check: real `claude` with only the plugin, no launcher | `checks/self-hosted` |
+| Plugin generator for sessions nobody launched through the Bridge | `plugin/install.mjs` |
+| Finding the claude process and its binding in plugin mode | `lib/locate.mjs` |
 
 ## How it works
 
@@ -33,6 +36,36 @@ adapter.
   message telling the model to call `mcp__harness_bridge__receive_message` with the delivery ID.
   The content travels in the tool result. A `PostToolUse` whose returned text hashes to the
   delivered content acknowledges it. If the model skips the tool, the receipt stays `uncertain`.
+
+## Sessions nobody launched (plugin, `selfHost`)
+
+A `claude` typed into a plain terminal has no wrapper. The plugin's hooks find their claude process
+by walking up the process tree, and look in the registry for a live binding with that
+`harnessPid`:
+
+- **Launched by a caller:** do nothing, because the wrapper's own hooks handle the session.
+- **Self-hosted:** send the event to its hook socket (`<registry>/<id>.hooks.sock`).
+- **None:** start one. `wrapper/bind --sidecar --harness-pid PID` runs detached, hosts the
+  binding with `launchedBy: "self"`, and polls the pid to notice the exit. A lock file per claude
+  pid keeps the hooks of one event from starting two.
+
+Environment variables are never used for this decision, because a claude started from another
+session's shell inherits them. Under the plugin the tool is
+`mcp__plugin_harness-bridge_bridge__receive_message`. A `PreToolUse` hook allows that one tool,
+because a plugin cannot pass `--allowedTools`, and auto mode's server-side check is not always
+available.
+
+Install (per Claude account / `CLAUDE_CONFIG_DIR`):
+
+```sh
+node adapters/claude-code/plugin/install.mjs      # writes ~/.local/share/harness-bridge/claude-code-plugin
+claude plugin marketplace add ~/.local/share/harness-bridge/claude-code-plugin
+claude plugin install harness-bridge@harness-bridge
+```
+
+The generated files hold absolute paths to this adapter and to the current `node`, so re-run the
+generator after moving or upgrading the Bridge. With the plugin installed, launched sessions keep
+working unchanged: their plugin hooks see the caller's record and stay out of the way.
 
 ## Requirements and limits
 

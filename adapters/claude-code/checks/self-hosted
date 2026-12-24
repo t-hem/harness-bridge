@@ -1,0 +1,43 @@
+#!/usr/bin/env node
+// Self-hosted check: the installed claude with only this adapter's plugin (no launcher, no
+// wrapper), as if typed in a plain terminal. Pass only if the plugin started a self-hosted
+// binding that a local client finds in the registry and delivers through.
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { runCheckEntry } from "harness-bridge/adapter";
+import { BindingClient } from "harness-bridge";
+import { listRecords } from "harness-bridge/binding";
+import { fakeAnthropic, isolatedConfig, privateTmux, baseEnv, deliverAndWait, sleep } from "../lib/checkkit.mjs";
+
+const dir = path.dirname(fileURLToPath(import.meta.url));
+
+await runCheckEntry(async ({ executable, workdir, timeoutMs }) => {
+  let version;
+  try { version = /(\d+\.\d+\.\d+)/.exec(execFileSync(executable, ["--version"], { encoding: "utf8", timeout: 15000 }))?.[1]; }
+  catch { return { result: "unavailable", detail: `${executable} --version failed` }; }
+  const model = await fakeAnthropic();
+  const tmux = privateTmux(workdir);
+  try {
+    const { config, key } = isolatedConfig(workdir);
+    const target = path.join(workdir, "plugin");
+    execFileSync(process.execPath, [path.join(dir, "..", "plugin", "install.mjs"), target], { stdio: "ignore" });
+    const env = baseEnv(workdir, model, config, key);
+    tmux.start(env, [executable, "--model", "cheap", "--plugin-dir", path.join(target, "plugins", "harness-bridge")]);
+    const deadline = Date.now() + timeoutMs;
+    const registry = path.join(workdir, "harness-bridge");
+    let record;
+    while (!record && Date.now() < deadline) {
+      record = listRecords(registry).find((r) => r.adapterId === "claude-code" && r.launchedBy === "self");
+      if (!record) await sleep(200);
+    }
+    if (!record) return { result: "fail", version, detail: "no self-hosted binding appeared in the registry", diagnostics: tmux.screen() };
+    const client = await BindingClient.connect(record.socket, { client: "check", role: "subscriber" });
+    const r = await deliverAndWait(client, model, deadline);
+    client.close();
+    return r.ok ? { result: "pass", version, detail: r.detail } : { result: "fail", version, detail: r.detail, diagnostics: tmux.screen() };
+  } finally {
+    await tmux.stop();
+    model.server.close();
+  }
+});

@@ -14,6 +14,11 @@ Kept current at every step so work can resume after an interruption. Newest entr
 
 ## Log
 
+- 2026-12-23: **Claude Code self-hosted mode** (switchboard-dev): a generated Claude Code plugin
+  (`adapters/claude-code/plugin/install.mjs`) whose hooks start a detached sidecar binding for a claude nobody
+  launched, after the registry check. A PreToolUse hook allows the adapter's own tool. Second check
+  `self-hosted` passes on 2.1.357, and `delivery` still passes. Fixed a declaration-order bug in `wrapper/bind`.
+  Root `npm test` 18 + 14 green. **Next:** Pi adapter.
 - 2026-12-23: Claude Code adapter: `injectContext` and `injectContext.nextAction` (Wren). Slots reach the model as hook additionalContext at SessionStart/UserPromptSubmit (turn) and the main conversation's PostToolUse (action). Tested with the runtime.
 - 2026-12-23: **Claude Code adapter** (switchboard-dev): `adapters/claude-code`, ported from Switchboard
   (wake delivery through asyncRewake plus `receive_message` MCP tool with digest acknowledgement, attention,

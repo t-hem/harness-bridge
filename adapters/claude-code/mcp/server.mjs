@@ -5,7 +5,14 @@
 import readline from "node:readline";
 import { ask } from "../lib/hookproto.mjs";
 
-const socket = process.env.HB_CLAUDE_HOOK_SOCKET;
+const plugin = process.argv.includes("--plugin");
+let socket = plugin ? null : process.env.HB_CLAUDE_HOOK_SOCKET;
+async function hookSocket() {
+  if (socket || !plugin) return socket;
+  const { pluginHookSocket } = await import("../lib/locate.mjs");
+  socket = await pluginHookSocket({ start: false });
+  return socket;
+}
 const send = (m) => process.stdout.write(JSON.stringify(m) + "\n");
 const tool = {
   name: "receive_message",
@@ -26,7 +33,7 @@ readline.createInterface({ input: process.stdin }).on("line", async (line) => {
   } else if (method === "tools/call" && params?.name === "receive_message") {
     let text;
     try {
-      const r = await ask(socket, { kind: "content", id: String(params.arguments?.id ?? "") });
+      const r = await ask(await hookSocket(), { kind: "content", id: String(params.arguments?.id ?? "") });
       text = r.content ?? null;
     } catch { text = null; }
     if (text === null) send({ jsonrpc: "2.0", id, result: { isError: true, content: [{ type: "text", text: "No message with that id is waiting." }] } });

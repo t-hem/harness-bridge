@@ -179,3 +179,21 @@ test("the launch plan offers injectContext", () => {
   const manifest = JSON.parse(readFileSync(path.resolve(here, "../manifest.json"), "utf8"));
   assert.ok(manifest.capabilities.includes("injectContext") && manifest.capabilities.includes("injectContext.nextAction"));
 });
+
+test("PreToolUse allows only this adapter's own tool, under either name", async () => {
+  const r = await rig();
+  try {
+    const allow = r.session.event({ hook_event_name: "PreToolUse", tool_name: TOOL });
+    assert.equal(JSON.parse(allow.stdout).hookSpecificOutput.permissionDecision, "allow");
+    assert.equal(r.session.event({ hook_event_name: "PreToolUse", tool_name: "Bash" }).stdout, undefined);
+    assert.equal(r.session.event({ hook_event_name: "PreToolUse", tool_name: TOOL, agent_id: "sub" }).stdout, undefined);
+  } finally { await r.done(); }
+});
+
+test("self-hosted check against the installed Claude Code (plugin, no launcher)", { skip: claude ? false : "claude is not installed" }, async () => {
+  const w = tmp();
+  try {
+    const r = await runCheck(adapter(), "self-hosted", { executable: claude, workdir: w, timeoutMs: 60000 }, { env: process.env });
+    assert.equal(r.result, "pass", `${r.detail}\n${r.diagnostics ?? ""}`);
+  } finally { rmSync(w, { recursive: true, force: true }); }
+});

@@ -31,6 +31,7 @@ function settings() {
   return {
     hooks: {
       SessionStart: on([sync, listen]), Stop: on([sync, listen]), StopFailure: on([sync, listen]),
+      PreToolUse: [{ matcher: TOOL, hooks: [sync] }],
       UserPromptSubmit: on([sync]), PostToolUse: on([sync]), PostToolUseFailure: on([sync]),
       PermissionRequest: on([sync]), PermissionDenied: on([sync]), SubagentStop: on([sync]), SessionEnd: on([sync]),
       Notification: [{ matcher: "elicitation_dialog|elicitation_complete|elicitation_response", hooks: [sync] }],
