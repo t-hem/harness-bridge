@@ -51,7 +51,7 @@ Switchboard commit.
   - **Checks.** `delivery/versions.ts` gating is replaced for Bridge harnesses by the adapter's
     own checks via `runCheck` (Bridge capabilities appear only after a pass, cached per
     executable stamp).
-- [ ] **S5** `/bridge/sessions/:id` WebSocket proxy with a scoped host.json credential (subscriber
+- [x] **S5** (Switchboard 1ff6d3a, deployed; routes documented in Switchboard README) `/bridge/sessions/:id` WebSocket proxy with a scoped host.json credential (subscriber
   only, interactive sessions only), plus `listSessions`.
 - [ ] **S6** Persistence catalog and reconciler. Import Relay's kept-active list (agree the shape with
   Wren first). Relay's loop goes off only after the import is verified.
