@@ -1,0 +1,45 @@
+#!/usr/bin/env node
+// Delivery check: launch the harness through this adapter's own plan in a throwaway directory,
+// deliver one message as the owner, and pass only if the harness received the exact text and the
+// binding reported the matching receipt as delivered. No network, no credentials.
+import { spawn, execFileSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { runCheckEntry } from "harness-bridge/adapter";
+import { BindingClient } from "harness-bridge";
+
+const dir = path.dirname(fileURLToPath(import.meta.url));
+
+await runCheckEntry(async ({ executable, workdir, timeoutMs }) => {
+  let version;
+  try { version = /(\d+\.\d+\.\d+)/.exec(execFileSync(executable, ["--version"], { encoding: "utf8" }))?.[1]; }
+  catch { return { result: "unavailable", detail: `${executable} did not run` }; }
+  const sock = path.join(workdir, "run", "b.sock");
+  mkdirSync(path.dirname(sock), { recursive: true, mode: 0o700 });
+  const req = { session: { id: "check", generation: 1 }, executable, cwd: workdir, mode: "interactive", binding: { socket: sock }, stateDir: workdir };
+  const planOut = execFileSync(path.join(dir, "..", "adapter"), ["prepareLaunch"], { input: JSON.stringify(req), encoding: "utf8" });
+  const { result: plan } = JSON.parse(planOut);
+  const child = spawn(plan.argv[0], plan.argv.slice(1), { cwd: workdir, env: { ...process.env, ...plan.env, XDG_RUNTIME_DIR: workdir }, stdio: ["pipe", "pipe", "pipe"] });
+  let output = "";
+  child.stdout.on("data", (d) => (output += d));
+  const deadline = Date.now() + timeoutMs;
+  try {
+    let client;
+    while (!client) {
+      try { client = await BindingClient.connect(sock, { client: "check", role: "owner", timeoutMs: 2000 }); }
+      catch { if (Date.now() > deadline) return { result: "fail", version, detail: "binding socket never answered" }; await new Promise((r) => setTimeout(r, 100)); }
+    }
+    const text = "harness-bridge check " + Date.now();
+    const receipt = await client.deliver({ content: text, idempotencyKey: "check-1" });
+    while (Date.now() < deadline) {
+      const r = await client.deliveryStatus(receipt.deliveryId);
+      if (r.state === "delivered" && output.includes(text)) { client.close(); return { result: "pass", version, detail: "delivered and acknowledged" }; }
+      if (r.state === "failed") return { result: "fail", version, detail: `delivery failed: ${r.reason?.message}` };
+      await new Promise((res) => setTimeout(res, 50));
+    }
+    return { result: "fail", version, detail: output.includes(text) ? "harness received the text but no acknowledgement arrived" : "the harness never received the text" };
+  } finally {
+    child.kill("SIGTERM");
+  }
+});

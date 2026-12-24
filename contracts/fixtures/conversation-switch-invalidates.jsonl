@@ -1,0 +1,13 @@
+{"from":"client","frame":{"requestId":"1","op":"hello","args":{"client":"relay","role":"subscriber","bridgeMajor":1}}}
+{"from":"binding","frame":{"requestId":"1","ok":true,"result":{"adapterId":"sample","adapterRevision":1,"bridgeVersion":"1.0.0","session":{"id":"s4","generation":3},"capabilities":["launch","observe","deliver"]}}}
+{"from":"client","frame":{"requestId":"2","op":"subscribe","sessionId":"s4","generation":3,"args":{}}}
+{"from":"binding","frame":{"requestId":"2","ok":true,"result":{"seq":10,"gap":false}}}
+{"from":"client","frame":{"requestId":"3","op":"deliver","sessionId":"s4","generation":3,"conversationId":"thread-A","args":{"content":"For A","idempotencyKey":"a-1"}}}
+{"from":"binding","frame":{"requestId":"3","ok":true,"result":{"deliveryId":"d1","state":"queued","conversationId":null}}}
+{"from":"client","frame":{"requestId":"4","op":"deliver","sessionId":"s4","generation":3,"args":{"content":"For whatever is on screen","idempotencyKey":"any-1"}}}
+{"from":"binding","frame":{"requestId":"4","ok":true,"result":{"deliveryId":"d2","state":"queued","conversationId":null}}}
+{"from":"binding","frame":{"event":{"id":"e11","seq":11,"type":"conversation.changed","session":{"id":"s4","generation":3},"conversationId":"thread-B","at":"2026-12-23T20:02:00Z","data":{"conversationId":"thread-B","previousConversationId":"thread-A","reason":"resume"}}}}
+{"from":"binding","frame":{"event":{"id":"e12","seq":12,"type":"delivery.updated","session":{"id":"s4","generation":3},"conversationId":"thread-B","at":"2026-12-23T20:02:00Z","data":{"deliveryId":"d1","state":"failed","conversationId":null,"reason":{"code":"wrong_conversation","message":"The session switched from thread-A to thread-B","retryable":false}}}}}
+{"from":"binding","frame":{"event":{"id":"e13","seq":13,"type":"delivery.updated","session":{"id":"s4","generation":3},"conversationId":"thread-B","at":"2026-12-23T20:02:03Z","data":{"deliveryId":"d2","state":"delivered","conversationId":"thread-B"}}}}
+{"from":"client","frame":{"requestId":"5","op":"deliver","sessionId":"s4","generation":3,"conversationId":"thread-A","args":{"content":"Late for A","idempotencyKey":"a-2"}}}
+{"from":"binding","frame":{"requestId":"5","ok":false,"error":{"code":"wrong_conversation","message":"The session is on thread-B, not thread-A","retryable":false}}}

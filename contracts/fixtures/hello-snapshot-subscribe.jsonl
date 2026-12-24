@@ -1,0 +1,10 @@
+{"from":"client","frame":{"requestId":"1","op":"hello","args":{"client":"switchboard","role":"owner","bridgeMajor":1}}}
+{"from":"binding","frame":{"requestId":"1","ok":true,"result":{"adapterId":"sample","adapterRevision":1,"bridgeVersion":"1.0.0","session":{"id":"s4","generation":3},"capabilities":["launch","observe","deliver"]}}}
+{"from":"client","frame":{"requestId":"2","op":"snapshot","sessionId":"s4","generation":3,"args":{}}}
+{"from":"binding","frame":{"requestId":"2","ok":true,"result":{"seq":2,"conversationId":"thread-1234","title":"Fix the parser","titleSource":"native","model":null,"profile":null,"cwd":"/work/repo","ready":true,"turn":"idle","attention":[]}}}
+{"from":"client","frame":{"requestId":"3","op":"subscribe","sessionId":"s4","generation":3,"args":{"afterSeq":2}}}
+{"from":"binding","frame":{"requestId":"3","ok":true,"result":{"seq":2,"gap":false}}}
+{"from":"binding","frame":{"event":{"id":"e3","seq":3,"type":"turn.started","session":{"id":"s4","generation":3},"conversationId":"thread-1234","at":"2026-12-23T20:00:00Z","data":{}}}}
+{"from":"binding","frame":{"event":{"id":"e4","seq":4,"type":"attention.requested","session":{"id":"s4","generation":3},"conversationId":"thread-1234","at":"2026-12-23T20:00:01Z","data":{"key":"main","kind":"approval","since":"2026-12-23T20:00:01Z"}}}}
+{"from":"binding","frame":{"event":{"id":"e5","seq":5,"type":"attention.resolved","session":{"id":"s4","generation":3},"conversationId":"thread-1234","at":"2026-12-23T20:00:05Z","data":{"key":"main"}}}}
+{"from":"binding","frame":{"event":{"id":"e6","seq":6,"type":"turn.completed","session":{"id":"s4","generation":3},"conversationId":"thread-1234","at":"2026-12-23T20:00:09Z","data":{}}}}

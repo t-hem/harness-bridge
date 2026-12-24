@@ -1,0 +1,36 @@
+{
+  "name": "harness-bridge",
+  "version": "1.0.0-rc.2",
+  "description": "TypeScript client and adapter runtime for Harness Bridge",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "os": ["linux"],
+  "repository": { "type": "git", "url": "git+https://github.com/t-hem/harness-bridge.git", "directory": "clients/typescript" },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./binding": { "types": "./dist/binding/index.d.ts", "default": "./dist/binding/index.js" },
+    "./host": { "types": "./dist/host.d.ts", "default": "./dist/host.js" },
+    "./adapter": { "types": "./dist/adapter.d.ts", "default": "./dist/adapter.js" },
+    "./checkkit": { "types": "./dist/checkkit.d.ts", "default": "./dist/checkkit.js" }
+  },
+  "files": ["dist", "contracts", "adapters", "LICENSE"],
+  "scripts": {
+    "gen": "node scripts/gen-types.mjs",
+    "build": "npm run gen && tsc -p tsconfig.json && node scripts/copy-contracts.mjs",
+    "test": "npm run gen && node --import tsx --test test/*.test.ts",
+    "typecheck": "npm run gen && tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/ws": "^8.5.13",
+    "json-schema-to-typescript": "^15.0.4",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

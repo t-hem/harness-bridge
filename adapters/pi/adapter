@@ -1,0 +1,64 @@
+#!/usr/bin/env node
+// Control operations for Pi. The binding runs inside Pi as an extension (extension/index.mjs),
+// so the plan is pi itself plus `-e` and a private environment variable.
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { runControl, adapterError } from "harness-bridge/adapter";
+
+const dir = path.dirname(fileURLToPath(import.meta.url));
+const manifest = JSON.parse(readFileSync(path.join(dir, "manifest.json"), "utf8"));
+const extension = path.join(dir, "extension", "index.mjs");
+
+function versionOf(executable) {
+  const out = execFileSync(executable, ["--version"], { encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "pipe"] });
+  return /(\d+\.\d+\.\d+)/.exec(out)?.[1] ?? null;
+}
+const newer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return true; };
+
+const MANAGED = ["--session", "--session-id", "--continue", "-c", "--resume", "-r", "--print", "-p", "--mode", "--fork"];
+
+function plan(req, resume) {
+  const caps = manifest.capabilities.filter((c) => c !== "resume" || resume);
+  const missing = (req.required ?? []).filter((c) => !caps.includes(c));
+  if (missing.length) throw adapterError("unsupported", `Cannot provide ${missing.join(", ")}`);
+  const flags = [...(req.extraArgs ?? [])];
+  for (const f of MANAGED) if (flags.includes(f)) throw adapterError("invalid_input", `extraArgs may not contain ${f}; the adapter manages it`);
+  if (req.mcpServers?.length && flags.includes("--no-mcp")) throw adapterError("invalid_input", "extraArgs contains --no-mcp, but MCP servers were requested");
+
+  let mcpFile;
+  if (req.mcpServers?.length) {
+    mcpFile = path.join(req.stateDir, "pi-mcp.json");
+    writeFileSync(mcpFile, JSON.stringify(req.mcpServers), { mode: 0o600 });
+  }
+  if (req.model) flags.push("--model", req.model);
+  if (req.instructions) flags.push("--append-system-prompt", req.instructions);
+  if (req.toolPolicy?.allow) {
+    const tools = req.toolPolicy.allow.map((t) => { const i = t.indexOf("."); return i < 0 ? t : `mcp__${t.slice(0, i)}__${t.slice(i + 1)}`; });
+    flags.push("--tools", tools.join(","));
+  }
+  if (resume) flags.push("--session", req.conversationId);
+  if (req.prompt) {
+    if (req.prompt.startsWith("-")) throw adapterError("invalid_input", "Pi reads a prompt starting with - as an option");
+    flags.push(req.prompt);
+  }
+  const launch = { socket: req.binding.socket, session: req.session, capabilities: caps.filter((c) => !["launch", "resume", "mcp", "instructions", "toolPolicy", "selfHost"].includes(c)), mcpFile };
+  return { argv: [req.executable, "-e", extension, ...flags], env: { HB_PI_LAUNCH: JSON.stringify(launch) }, cleanup: {}, capabilities: caps };
+}
+
+await runControl({
+  describe: () => ({ id: manifest.id, revision: manifest.revision, capabilities: manifest.capabilities }),
+  probe: (req) => {
+    let version;
+    try { version = versionOf(req.executable); }
+    catch { return { installed: false, capabilities: [], reasons: [{ capability: "launch", message: `${req.executable} --version failed` }] }; }
+    if (!version || !newer(version, manifest.minHarnessVersion)) {
+      return { installed: true, version: version ?? undefined, capabilities: [], reasons: [{ capability: "launch", message: `Pi ${version ?? "of unknown version"} is older than ${manifest.minHarnessVersion}` }] };
+    }
+    return { installed: true, version, capabilities: manifest.capabilities };
+  },
+  prepareLaunch: (req) => plan(req, false),
+  prepareResume: (req) => plan(req, true),
+  cleanup: () => ({}),
+});

@@ -1,0 +1,2 @@
+{"from":"client","frame":{"requestId":"1","op":"hello","args":{"client":"other","role":"subscriber","bridgeMajor":2}}}
+{"from":"binding","frame":{"requestId":"1","ok":false,"error":{"code":"unsupported","message":"Bridge major 2 is not supported by this binding (1)","retryable":false}}}

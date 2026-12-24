@@ -1,0 +1,46 @@
+#!/usr/bin/env node
+// Delivery check for Claude Code launched through this adapter's plan: the installed claude in a
+// private tmux server, against a local stand-in for the Messages API, in an isolated config.
+// Deliver one message as the binding owner. Pass only if the model received the exact text and
+// the binding reported the receipt as delivered. No network, no credentials, never touches the
+// operator's sessions or configuration.
+import { execFileSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { runCheckEntry } from "harness-bridge/adapter";
+import { BindingClient } from "harness-bridge";
+import { fakeAnthropic, isolatedConfig, privateTmux, baseEnv, deliverAndWait, sleep } from "../lib/checkkit.mjs";
+
+const dir = path.dirname(fileURLToPath(import.meta.url));
+
+await runCheckEntry(async ({ executable, workdir, timeoutMs }) => {
+  let version;
+  try { version = /(\d+\.\d+\.\d+)/.exec(execFileSync(executable, ["--version"], { encoding: "utf8", timeout: 15000 }))?.[1]; }
+  catch { return { result: "unavailable", detail: `${executable} --version failed` }; }
+  const model = await fakeAnthropic();
+  const tmux = privateTmux(workdir);
+  try {
+    const { config, key } = isolatedConfig(workdir);
+    const state = path.join(workdir, "state");
+    const run = path.join(workdir, "run");
+    for (const d of [state, run]) mkdirSync(d, { recursive: true, mode: 0o700 });
+    const sock = path.join(run, "b.sock");
+    const req = { session: { id: "check", generation: 1 }, executable, cwd: workdir, mode: "interactive", model: "cheap", binding: { socket: sock }, stateDir: state };
+    const { result: plan } = JSON.parse(execFileSync(path.join(dir, "..", "adapter"), ["prepareLaunch"], { input: JSON.stringify(req), encoding: "utf8" }));
+    tmux.start({ ...baseEnv(workdir, model, config, key), ...plan.env }, plan.argv);
+    const deadline = Date.now() + timeoutMs;
+    let client;
+    while (!client && Date.now() < deadline) {
+      try { client = await BindingClient.connect(sock, { client: "check", role: "owner", timeoutMs: 2000 }); }
+      catch { await sleep(200); }
+    }
+    if (!client) return { result: "fail", version, detail: "the binding socket never answered", diagnostics: tmux.screen() };
+    const r = await deliverAndWait(client, model, deadline);
+    client.close();
+    return r.ok ? { result: "pass", version, detail: r.detail } : { result: "fail", version, detail: r.detail, diagnostics: tmux.screen() };
+  } finally {
+    await tmux.stop();
+    model.server.close();
+  }
+});

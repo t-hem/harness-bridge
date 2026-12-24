@@ -1,0 +1,8 @@
+{"from":"client","frame":{"requestId":"1","op":"hello","args":{"client":"switchboard","role":"owner","bridgeMajor":1}}}
+{"from":"binding","frame":{"requestId":"1","ok":true,"result":{"adapterId":"sample","adapterRevision":1,"bridgeVersion":"1.0.0","session":{"id":"s4","generation":3},"capabilities":["launch","observe","deliver"]}}}
+{"from":"client","frame":{"requestId":"2","op":"subscribe","sessionId":"s4","generation":3,"args":{"afterSeq":5}}}
+{"from":"binding","frame":{"requestId":"2","ok":true,"result":{"seq":2400,"gap":true}}}
+{"from":"client","frame":{"requestId":"3","op":"snapshot","sessionId":"s4","generation":3,"args":{}}}
+{"from":"binding","frame":{"requestId":"3","ok":true,"result":{"seq":2400,"conversationId":"thread-1234","title":"Fix the parser","titleSource":"native","model":null,"profile":null,"cwd":"/work/repo","ready":true,"turn":"idle","attention":[]}}}
+{"from":"client","frame":{"requestId":"4","op":"deliver","sessionId":"s4","generation":2,"args":{"content":"Stale","idempotencyKey":"old-1"}}}
+{"from":"binding","frame":{"requestId":"4","ok":false,"error":{"code":"wrong_generation","message":"Session s4 is at generation 3","retryable":false}}}

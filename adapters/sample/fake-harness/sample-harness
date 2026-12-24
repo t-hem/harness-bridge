@@ -1,0 +1,51 @@
+#!/usr/bin/env node
+// A synthetic harness for exercising adapters and the runtime without a real model. Built to be
+// observable on purpose: --events-fd writes JSON lines about what it does, --input-fd accepts
+// injected turns. Operator input on stdin works too. Commands: /clear, /ask, /fail, /exit.
+import fs from "node:fs";
+import readline from "node:readline";
+import { randomUUID } from "node:crypto";
+
+const args = process.argv.slice(2);
+if (args.includes("--version")) { console.log("sample-harness 1.2.0"); process.exit(0); }
+const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
+const eventsFd = opt("--events-fd");
+const inputFd = opt("--input-fd");
+const out = eventsFd ? fs.createWriteStream(null, { fd: Number(eventsFd) }) : null;
+const emit = (e) => out?.write(JSON.stringify(e) + "\n");
+let conversation = opt("--resume") ?? null;
+let confirmed = Boolean(conversation);
+let asking = null;
+let busy = false;
+const queue = [];
+
+if (confirmed) emit({ type: "conversation", id: conversation, reason: "resume" });
+emit({ type: "ready" });
+process.stdout.write("sample> ");
+
+function turn(text, origin, id) {
+  if (busy) { queue.push([text, origin, id]); return; }
+  if (asking) { const key = asking; asking = null; emit({ type: "answered", key }); }
+  if (text === "/exit") process.exit(0);
+  if (text === "/clear") { conversation = null; confirmed = false; process.stdout.write("(cleared)\nsample> "); return; }
+  if (!confirmed) { conversation = "conv-" + randomUUID(); confirmed = true; emit({ type: "conversation", id: conversation, reason: "start" }); }
+  busy = true;
+  emit({ type: "turn_start", origin, id, text });
+  setTimeout(() => {
+    if (text === "/fail") emit({ type: "turn_failed", message: "The model rejected the request" });
+    else if (text === "/ask") { asking = "main"; process.stdout.write("assistant: May I proceed? (answer)\n"); emit({ type: "ask", key: "main", kind: "question" }); emit({ type: "turn_end" }); }
+    else { process.stdout.write(`assistant: received "${text}"\n`); emit({ type: "turn_end" }); }
+    process.stdout.write("sample> ");
+    busy = false;
+    const next = queue.shift();
+    if (next) turn(...next);
+  }, 50);
+}
+
+readline.createInterface({ input: process.stdin }).on("line", (l) => turn(l.trim(), "user"));
+if (inputFd) {
+  readline.createInterface({ input: fs.createReadStream(null, { fd: Number(inputFd) }) }).on("line", (l) => {
+    const { text, id } = JSON.parse(l);
+    turn(text, "delivery", id);
+  });
+}

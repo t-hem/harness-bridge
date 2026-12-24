@@ -1,0 +1,4 @@
+{"from":"client","frame":{"requestId":"1","op":"hello","args":{"client":"relay-shim","role":"subscriber","bridgeMajor":1}}}
+{"from":"binding","frame":{"requestId":"1","ok":true,"result":{"adapterId":"sample","adapterRevision":1,"bridgeVersion":"1.0.0","session":{"id":"s4","generation":3},"capabilities":["launch","observe","deliver"]}}}
+{"from":"client","frame":{"requestId":"2","op":"whoami","sessionId":"s4","generation":3,"args":{}}}
+{"from":"binding","frame":{"requestId":"2","ok":false,"error":{"code":"forbidden","message":"The caller is not a process of this harness session","retryable":false}}}

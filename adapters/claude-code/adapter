@@ -1,0 +1,101 @@
+#!/usr/bin/env node
+// Control operations for Claude Code.
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { runControl, adapterError } from "harness-bridge/adapter";
+
+const dir = path.dirname(fileURLToPath(import.meta.url));
+const manifest = JSON.parse(readFileSync(path.join(dir, "manifest.json"), "utf8"));
+const node = process.execPath;
+const hook = path.join(dir, "hooks", "hook.mjs");
+const TOOL = "mcp__harness_bridge__receive_message";
+
+function versionOf(executable) {
+  const out = execFileSync(executable, ["--version"], { encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "ignore"] });
+  return /(\d+\.\d+\.\d+)/.exec(out)?.[1] ?? null;
+}
+
+const newer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return true; };
+
+// A header or env value: a string, or {"env": NAME}, which Claude Code expands from its own
+// environment so the secret is never written to a file.
+const value = (v) => (typeof v === "string" ? v : "${" + v.env + "}");
+const values = (o) => Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k, value(v)]));
+
+function settings() {
+  const sync = { type: "command", command: node, args: [hook], timeout: 10 };
+  const listen = { type: "command", command: node, args: [hook, "--listen"], asyncRewake: true, timeout: 604800 };
+  const on = (h) => [{ hooks: h }];
+  return {
+    hooks: {
+      SessionStart: on([sync, listen]), Stop: on([sync, listen]), StopFailure: on([sync, listen]),
+      PreToolUse: [{ matcher: TOOL, hooks: [sync] }],
+      UserPromptSubmit: on([sync]), PostToolUse: on([sync]), PostToolUseFailure: on([sync]),
+      PermissionRequest: on([sync]), PermissionDenied: on([sync]), SubagentStop: on([sync]), SessionEnd: on([sync]),
+      Notification: [{ matcher: "elicitation_dialog|elicitation_complete|elicitation_response", hooks: [sync] }],
+    },
+  };
+}
+
+function plan(req, resume) {
+  const stateDir = req.stateDir;
+  const caps = manifest.capabilities.filter((c) => c !== "resume" || resume);
+  const missing = (req.required ?? []).filter((c) => !caps.includes(c));
+  if (missing.length) throw adapterError("unsupported", `Cannot provide ${missing.join(", ")}`);
+
+  const mcpServers = { harness_bridge: { type: "stdio", command: node, args: [path.join(dir, "mcp", "server.mjs")], env: { HB_CLAUDE_HOOK_SOCKET: path.join(stateDir, "hooks.sock") } } };
+  for (const s of req.mcpServers ?? []) {
+    if (s.name === "harness_bridge") throw adapterError("invalid_input", "The MCP server name harness_bridge is reserved");
+    mcpServers[s.name] = s.transport === "http"
+      ? { type: "http", url: s.url, headers: values(s.headers) }
+      : { type: "stdio", command: s.command, args: s.args ?? [], env: values(s.env) };
+  }
+  const settingsFile = path.join(stateDir, "claude-settings.json");
+  const mcpFile = path.join(stateDir, "claude-mcp.json");
+  writeFileSync(settingsFile, JSON.stringify(settings()), { mode: 0o600 });
+  writeFileSync(mcpFile, JSON.stringify({ mcpServers }), { mode: 0o600 });
+
+  const flags = [...(req.extraArgs ?? [])];
+  for (const f of ["--settings", "--mcp-config", "--strict-mcp-config", "--resume", "-r", "--continue", "-c", "--session-id", "--print", "-p"]) {
+    if (flags.includes(f)) throw adapterError("invalid_input", `extraArgs may not contain ${f}; the adapter manages it`);
+  }
+  flags.push("--settings", settingsFile, "--mcp-config", mcpFile);
+  if (req.mode === "managed") flags.push("--strict-mcp-config");
+  const allowed = [TOOL];
+  if (req.toolPolicy?.allow) {
+    const builtins = req.toolPolicy.allow.filter((t) => !t.includes("."));
+    const mcp = req.toolPolicy.allow.filter((t) => t.includes(".")).map((t) => { const [server, tool] = t.split("."); return `mcp__${server}__${tool}`; });
+    flags.push("--tools", builtins.join(","), "--permission-mode", "dontAsk");
+    allowed.push(...builtins, ...mcp);
+  }
+  flags.push("--allowedTools", allowed.join(","));
+  if (req.model) flags.push("--model", req.model);
+  if (req.instructions) flags.push("--append-system-prompt", req.instructions);
+  if (resume) flags.push("--resume", req.conversationId);
+  if (req.prompt) flags.push("--", req.prompt);
+  return {
+    argv: [path.join(dir, "wrapper", "bind"), "--socket", req.binding.socket, "--session", req.session.id, "--generation", String(req.session.generation),
+      "--cwd", req.cwd, "--state-dir", stateDir, "--capabilities", caps.join(","), "--", req.executable, ...flags],
+    env: {},
+    cleanup: {},
+    capabilities: caps,
+  };
+}
+
+await runControl({
+  describe: () => ({ id: manifest.id, revision: manifest.revision, capabilities: manifest.capabilities }),
+  probe: (req) => {
+    let version;
+    try { version = versionOf(req.executable); }
+    catch { return { installed: false, capabilities: [], reasons: [{ capability: "launch", message: `${req.executable} --version failed` }] }; }
+    if (!version || !newer(version, manifest.minHarnessVersion)) {
+      return { installed: true, version: version ?? undefined, capabilities: [], reasons: [{ capability: "launch", message: `Claude Code ${version ?? "of unknown version"} is older than ${manifest.minHarnessVersion}` }] };
+    }
+    return { installed: true, version, capabilities: manifest.capabilities };
+  },
+  prepareLaunch: (req) => plan(req, false),
+  prepareResume: (req) => plan(req, true),
+  cleanup: () => ({}),
+});
