@@ -158,3 +158,10 @@ hooks and initialPrompt are gone. Task launches and follow-up delivery are Bridg
 can remove native tools. agents.json `adapter` maps a wrapper launcher (claude-2) to its adapter.
 Deployed to tom-llm-machine and tom-laptop-linux. tom-ai-machine is held for Tom's OK because of
 its pre-Bridge sessions.
+
+### 2026-12-23 — Pi tool names (rc.6)
+
+The Pi adapter mapped `job-finder.search` to `mcp__job-finder__search`, but Pi names that tool
+`mcp__job_finder__search` (non-identifier characters become `_`, long names get a hash), so a
+`--tools` allowlist silently disabled it. The adapter now uses Pi's own naming. Switchboard
+f5081cf passes a Pi task's tool list as toolPolicy, so Pi tasks with tools launch again.

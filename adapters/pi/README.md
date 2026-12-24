@@ -52,7 +52,7 @@ launch plan is `pi -e extension/index.mjs …` plus one private environment vari
   precedence: that is Pi's rule. With `--no-extensions` in `extraArgs`, the plan adds
   `-e builtin:mcp`, because that flag also removes Pi's built-in MCP support.
 - **Flags.** `--model`, `--append-system-prompt`, `--tools` (toolPolicy: built-ins by Pi's
-  names, `server.tool` → `mcp__server__tool`), `--session <id>` to resume, the prompt as the last
+  names, `server.tool` → Pi's `mcp__server__tool` name, with `-` and other non-identifier characters as `_`), `--session <id>` to resume, the prompt as the last
   positional argument (refused if it starts with `-`). `extraArgs` may not manage the session or
   the output mode.
 - **Session end.** `session_shutdown` with reason `quit` ends the binding (`exit`, no exit code:
