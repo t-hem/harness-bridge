@@ -51,11 +51,13 @@ export class ClaudeSession {
     return this.#inFlight && this.#inFlight.id === id ? this.#inFlight.content : null;
   }
 
+  /** Report the pending new conversation. True if this call confirmed it. */
   #confirm() {
-    if (!this.#pending) return;
+    if (!this.#pending) return false;
     const { id, reason } = this.#pending;
     this.#pending = null;
     this.#rt.setConversation(id, reason);
+    return true;
   }
 
   /** The hook reply that adds injected context (injectContext slots) to the model's context:
@@ -66,7 +68,7 @@ export class ClaudeSession {
     return { exit: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName, additionalContext } }) };
   }
 
-  /** One hook event. Returns the hook process's reply. */
+  /** One hook event. Returns the hook process's reply, or a promise of it (the confirming prompt). */
   event(e) {
     const name = e.hook_event_name;
     const agent = typeof e.agent_id === "string" && e.agent_id ? e.agent_id : null;
@@ -92,7 +94,12 @@ export class ClaudeSession {
       case "UserPromptSubmit":
         if (agent) break;
         this.#rt.attentionResolved("main");
-        this.#confirm();
+        if (this.#confirm()) {
+          // The prompt that makes a new session a conversation: give an attached subscriber a
+          // bounded chance (awaitContext) to react to conversation.changed in this same reply.
+          this.#rt.turnStarted("user");
+          return this.#rt.awaitContext().then(() => this.#withContext(name, "turn"));
+        }
         this.#rt.turnStarted("user");
         return this.#withContext(name, "turn");
       case "Stop":

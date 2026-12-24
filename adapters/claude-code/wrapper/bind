@@ -93,7 +93,7 @@ function listenHooks(file) {
       if (!claude) return reply({ exit: 0 });
       if (req.kind === "listen") claude.listen(reply, (fn) => sock.on("close", fn));
       else if (req.kind === "content") reply({ content: claude.content(req.id) });
-      else if (req.kind === "event") { try { reply(claude.event(req.event ?? {})); } catch { reply({ exit: 0 }); } }
+      else if (req.kind === "event") { try { Promise.resolve(claude.event(req.event ?? {})).then(reply, () => reply({ exit: 0 })); } catch { reply({ exit: 0 }); } }
       else reply({ exit: 0 });
     });
   });

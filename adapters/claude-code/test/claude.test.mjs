@@ -197,3 +197,16 @@ test("self-hosted check against the installed Claude Code (plugin, no launcher)"
     assert.equal(r.result, "pass", `${r.detail}\n${r.diagnostics ?? ""}`);
   } finally { rmSync(w, { recursive: true, force: true }); }
 });
+
+test("the prompt that confirms a new conversation waits briefly for a subscriber's context", async () => {
+  const r = await rig(["injectContext"]);
+  try {
+    r.session.event({ hook_event_name: "SessionStart", session_id: "N", source: "startup" });
+    r.client.onEvent((e) => { if (e.type === "conversation.changed") void r.client.injectContext({ key: "id", content: "You are @wren", scope: "nextTurn" }); });
+    const reply = await r.session.event({ hook_event_name: "UserPromptSubmit", session_id: "N" });
+    assert.equal(JSON.parse(reply.stdout).hookSpecificOutput.additionalContext, "You are @wren");
+    // Later prompts do not wait.
+    const later = r.session.event({ hook_event_name: "UserPromptSubmit", session_id: "N" });
+    assert.ok(!(later instanceof Promise));
+  } finally { await r.done(); }
+});
