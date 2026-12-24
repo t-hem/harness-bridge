@@ -1,8 +1,8 @@
 {
   "name": "harness-bridge",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0-rc.2",
   "description": "TypeScript client and adapter runtime for Harness Bridge",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "engines": { "node": ">=22" },
   "os": ["linux"],
@@ -14,7 +14,7 @@
     "./adapter": { "types": "./dist/adapter.d.ts", "default": "./dist/adapter.js" },
     "./checkkit": { "types": "./dist/checkkit.d.ts", "default": "./dist/checkkit.js" }
   },
-  "files": ["dist", "contracts", "adapters"],
+  "files": ["dist", "contracts", "adapters", "LICENSE"],
   "scripts": {
     "gen": "node scripts/gen-types.mjs",
     "build": "npm run gen && tsc -p tsconfig.json && node scripts/copy-contracts.mjs",

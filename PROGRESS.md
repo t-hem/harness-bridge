@@ -14,6 +14,7 @@ Kept current at every step so work can resume after an interruption. Newest entr
 
 ## Log
 
+- 2026-12-23: Tom chose **MIT** and, until npm, a **git dependency**. `scripts/release-dist.sh --push` commits the packed npm package to the orphan branch `dist` and tags it `dist/v<version>`. Consumers use `"harness-bridge": "github:t-hem/harness-bridge#dist/v1.0.0-rc.2"`. TS bumped to 1.0.0-rc.2 (Python to follow, Wren).
 - 2026-12-23: Fixes from Wren's end-to-end test. The Claude plugin now skips headless `claude -p`, whose print mode waits for async hooks. The runtime refuses socket paths over 107 bytes, which Linux truncates silently. Self-hosted sockets fall back to `/tmp/hb-<uid>/` when the registry path is too long.
 - 2026-12-23: Claude: the confirming UserPromptSubmit waits on `awaitContext` (agreed with Wren), closing the first-turn identity gap.
 - 2026-12-23: **Pi adapter** (switchboard-dev): `adapters/pi`, an in-process extension that hosts the binding.
