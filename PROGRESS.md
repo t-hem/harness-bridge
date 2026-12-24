@@ -19,7 +19,7 @@ inside the package. It is opt-in per machine through host.json `bridge.enabled` 
 it becomes the default, and the legacy per-harness code is removed (S8). Each step is a
 Switchboard commit.
 
-- [x] **S1** (Switchboard 7644e6e-amended, local) Dependency plus `src/bridge/`: adapter discovery over the package's adapters, mapping an
+- [x] **S1** (Switchboard 90af4da, not yet pushed) Dependency plus `src/bridge/`: adapter discovery over the package's adapters, mapping an
   agent's executable to an adapter (`forExecutable`), cached probes. `/health` reports the Bridge
   adapters and their capabilities. No behaviour change.
 - [ ] **S2** Operator sessions launched through `prepareLaunch`/`prepareResume` when enabled and the
