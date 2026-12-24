@@ -29,7 +29,7 @@ Switchboard commit.
   title-observer and attention files for that session. `observeInput` is forwarded from PTY input.
 - [x] **S3** (Switchboard edce723) `POST /sessions/:id/deliveries` goes through binding `deliver` for Bridge sessions. The
   `delivery` field derives from capabilities.
-- [ ] **S4** Task (managed) launches through the Bridge. Design (switchboard-dev, 2026-12-23):
+- [x] **S4** (Switchboard c6cd464; bridge.tasks off everywhere until Tom OKs) Task (managed) launches through the Bridge. Design (switchboard-dev, 2026-12-23):
   - **Choice.** `tasks/dispatch.ts` picks delivery `"bridge-v1"` for an option whose target host's
     `/health` agent entry has `bridge.capabilities` ⊇ launch, deliver, mcp (and toolPolicy when the
     binding has `tools`). Otherwise the legacy adapters (pi-v1/claude-v1/codex-v1/vibe-v1) stay.
