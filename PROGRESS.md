@@ -149,3 +149,12 @@ checks) with its own Node, and `wrapper/bind` (claude-code, codex, sample) is a 
 `bind.mjs` using the plan's `HB_NODE`. Hooks, MCP servers and the Vibe relay already used an
 absolute Node.
 
+
+### 2026-12-23 — S8: Switchboard legacy removal (Switchboard 5f5dc1e)
+
+Switchboard's own codex-v1/vibe-v1/pi-v1/claude-v1 adapters, delivery checks, title and attention
+hooks and initialPrompt are gone. Task launches and follow-up delivery are Bridge-only. Failed turns
+(`turn.failed`) now mark a task stalled, and Pi tasks with a tool list are held until the Pi adapter
+can remove native tools. agents.json `adapter` maps a wrapper launcher (claude-2) to its adapter.
+Deployed to tom-llm-machine and tom-laptop-linux. tom-ai-machine is held for Tom's OK because of
+its pre-Bridge sessions.
