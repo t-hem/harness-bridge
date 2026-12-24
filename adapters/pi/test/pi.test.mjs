@@ -228,6 +228,8 @@ test("plans: -e extension, private launch env, flags, resume, MCP file and refus
     assert.deepEqual(JSON.parse(readFileSync(launch.mcpFile, "utf8"))[0].headers, { Authorization: { env: "JOBS_TOKEN" } });
     const resume = await prepare(a, { ...base, conversationId: "abc" }, { env: process.env });
     assert.deepEqual(resume.argv.slice(-2), ["--session", "abc"]);
+    const ne = await prepare(a, { ...base, extraArgs: ["--no-extensions"], mcpServers: [{ name: "s", transport: "http", url: "http://127.0.0.1:1/mcp" }] }, { env: process.env });
+    assert.deepEqual(ne.argv.slice(3, 6), ["--no-extensions", "-e", "builtin:mcp"], "MCP support survives --no-extensions");
     await assert.rejects(prepare(a, { ...base, extraArgs: ["--session", "x"] }, { env: process.env }), (e) => e.code === "invalid_input");
     await assert.rejects(prepare(a, { ...base, prompt: "-x" }, { env: process.env }), (e) => e.code === "invalid_input");
     await assert.rejects(prepare(a, { ...base, required: ["observeInput"] }, { env: process.env }), (e) => e.code === "unsupported");
