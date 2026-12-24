@@ -132,3 +132,12 @@ attention (callback entries), deliver (`session/turn/enqueue`), mcp (`VIBE_MCP_S
 private VIBE_HOME and session history stays where it was) and resume, verified against vibe 3.2.9.
 All five harnesses now have adapters; Switchboard S8 (legacy removal) is unblocked on the adapter side.
 
+### 2026-12-23 — Switchboard on rc.4; keep-active by hand
+
+Switchboard d6b0c3b depends on rc.4 and is deployed on all three hosts; on tom-ai-machine (the
+only Bridge host) codex and vibe sessions now launch through their adapters. Tom changed step 8:
+Relay does no automatic handover (Wren removed it, Relay 0787be3); Tom ticks sessions to keep in
+Switchboard's UI (eea665f adds the 📌 toggle and a list of kept conversations that are not
+running). The first live Bridge session (Wren's Pi teammate) launched and connected fine.
+Next: S8 legacy removal, which needs the Bridge enabled on tom-llm-machine and the laptop first.
+
