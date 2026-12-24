@@ -22,7 +22,7 @@ Switchboard commit.
 - [x] **S1** (Switchboard 90af4da, pushed) Dependency plus `src/bridge/`: adapter discovery over the package's adapters, mapping an
   agent's executable to an adapter (`forExecutable`), cached probes. `/health` reports the Bridge
   adapters and their capabilities. No behaviour change.
-- [ ] **S2** Operator sessions launched through `prepareLaunch`/`prepareResume` when enabled and the
+- [x] **S2** (Switchboard 583a701) Operator sessions launched through `prepareLaunch`/`prepareResume` when enabled and the
   adapter has `launch`. The socket lives in a short per-daemon runtime dir. The adapter id,
   socket and generation persist with the session (tmux recovery). A `BridgeSession` owner
   connection maps conversation/title/attention/turn/ended events onto the Session, replacing the
