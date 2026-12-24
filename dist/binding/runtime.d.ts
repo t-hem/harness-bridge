@@ -1,6 +1,6 @@
 import type { BridgeError, SessionRef, SnapshotResult } from "../generated/contract.js";
 import type { EventDataMap } from "../events.js";
-export declare const BRIDGE_VERSION = "1.0.0-rc.6";
+export declare const BRIDGE_VERSION = "1.0.0-rc.7";
 export interface Dispatch {
     deliveryId: string;
     content: string;
