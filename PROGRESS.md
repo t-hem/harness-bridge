@@ -12,6 +12,38 @@ Kept current at every step so work can resume after an interruption. Newest entr
   per-harness plugin code into the adapters as capabilities.
 - **Both:** review every contract change. No implementation until both sign off on contracts v1.0.0.
 
+## Switchboard integration plan (switchboard-dev)
+
+Switchboard depends on `github:t-hem/harness-bridge#dist/v<version>` and uses the adapters shipped
+inside the package. It is opt-in per machine through host.json `bridge.enabled` until S4 lands; then
+it becomes the default, and the legacy per-harness code is removed (S8). Each step is a
+Switchboard commit.
+
+- [ ] **S1** Dependency plus `src/bridge/`: adapter discovery over the package's adapters, mapping an
+  agent's executable to an adapter (`forExecutable`), cached probes. `/health` reports the Bridge
+  adapters and their capabilities. No behaviour change.
+- [ ] **S2** Operator sessions launched through `prepareLaunch`/`prepareResume` when enabled and the
+  adapter has `launch`. The socket lives in a short per-daemon runtime dir. The adapter id,
+  socket and generation persist with the session (tmux recovery). A `BridgeSession` owner
+  connection maps conversation/title/attention/turn/ended events onto the Session, replacing the
+  title-observer and attention files for that session. `observeInput` is forwarded from PTY input.
+- [ ] **S3** `POST /sessions/:id/deliveries` goes through binding `deliver` for Bridge sessions. The
+  `delivery` field derives from capabilities.
+- [ ] **S4** Task (managed) launches through the Bridge: mcpServers, toolPolicy, prompt and
+  instructions replace harness-mcp.ts and pi-extension.ts. Delivery checks run through Bridge
+  `runCheck`, replacing delivery/versions for Bridge harnesses.
+- [ ] **S5** `/bridge/sessions/:id` WebSocket proxy with a scoped host.json credential (subscriber
+  only, interactive sessions only), plus `listSessions`.
+- [ ] **S6** Persistence catalog and reconciler. Import Relay's kept-active list (agree the shape with
+  Wren first). Relay's loop goes off only after the import is verified.
+- [ ] **S7** Execution view v2 (open/complete/error; retire stalled/awaiting_result). Web UI driven by
+  capabilities.
+- [ ] **S8** Remove the legacy adapters and settings; migration notes. Codex and Vibe adapters must
+  exist in the Bridge first.
+
+Relay calls POST /sessions {agent, cwd, idempotencyKey, resume?}, GET /sessions and DELETE /sessions/:id.
+Keep these stable; fields may only be added as optional.
+
 ## Log
 
 - 2026-12-23: Tom chose **MIT** and, until npm, a **git dependency**. `scripts/release-dist.sh --push` commits the packed npm package to the orphan branch `dist` and tags it `dist/v<version>`. Consumers use `"harness-bridge": "github:t-hem/harness-bridge#dist/v1.0.0-rc.2"`. TS bumped to 1.0.0-rc.2 (Python to follow, Wren).
