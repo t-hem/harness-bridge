@@ -53,7 +53,7 @@ Switchboard commit.
     executable stamp).
 - [x] **S5** (Switchboard 1ff6d3a, deployed; routes documented in Switchboard README) `/bridge/sessions/:id` WebSocket proxy with a scoped host.json credential (subscriber
   only, interactive sessions only), plus `listSessions`.
-- [ ] **S6** Persistence catalog and reconciler. Import Relay's kept-active list (agree the shape with
+- [x] **S6** (Switchboard 588a6a9, deployed; shape agreed with Wren 2026-12-23; Relay hands over per host once its side ships) Persistence catalog and reconciler. Import Relay's kept-active list (agree the shape with
   Wren first). Relay's loop goes off only after the import is verified.
 - [ ] **S7** Execution view v2 (open/complete/error; retire stalled/awaiting_result). Web UI driven by
   capabilities.
