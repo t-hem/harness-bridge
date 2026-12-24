@@ -29,9 +29,28 @@ Switchboard commit.
   title-observer and attention files for that session. `observeInput` is forwarded from PTY input.
 - [x] **S3** (Switchboard edce723) `POST /sessions/:id/deliveries` goes through binding `deliver` for Bridge sessions. The
   `delivery` field derives from capabilities.
-- [ ] **S4** Task (managed) launches through the Bridge: mcpServers, toolPolicy, prompt and
-  instructions replace harness-mcp.ts and pi-extension.ts. Delivery checks run through Bridge
-  `runCheck`, replacing delivery/versions for Bridge harnesses.
+- [ ] **S4** Task (managed) launches through the Bridge. Design (switchboard-dev, 2026-12-23):
+  - **Choice.** `tasks/dispatch.ts` picks delivery `"bridge-v1"` for an option whose target host's
+    `/health` agent entry has `bridge.capabilities` ⊇ launch, deliver, mcp (and toolPolicy when the
+    binding has `tools`). Otherwise the legacy adapters (pi-v1/claude-v1/codex-v1/vibe-v1) stay.
+  - **Launch.** POST /sessions with `taskMcp.delivery: "bridge-v1"` → SessionManager Bridge path,
+    with `mode: "managed"`, `model`, MCP servers as http servers with
+    `headers.Authorization = {env: "SWITCHBOARD_MCP_TOKEN"}`, and `toolPolicy.allow` from
+    `binding.tools`. Each tool is mapped to `server.tool` by listing the servers' tools, or else
+    refused. **Secrets and prompt stay out of argv/tmux:** the token goes in the gate's
+    `.mcp/token` file (the tmux backend's existing `LOAD_MCP_TOKEN`/`MCP_START`), and the initial
+    prompt is **not** a plan `prompt`. It is the session's first binding delivery, which also gives
+    a confirmed receipt.
+  - **Follow-ups.** The task controller (which may be another host) forwards queued `deliveries`
+    rows of bridge-v1 attempts to the worker's `POST /sessions/:id/deliveries` (host token,
+    key = delivery row id). It polls `GET …/deliveries/:id` and maps the receipt state back to
+    the row. S3's `bridgeDeliver` must then accept managed sessions.
+  - **Results** are unchanged: `report_result` over the switchboard MCP server. Under Pi the tool
+    is reached as `mcp__switchboard__report_result` (legacy Pi registered bare names). Check
+    job-finder stage instructions before switching Pi tasks.
+  - **Checks.** `delivery/versions.ts` gating is replaced for Bridge harnesses by the adapter's
+    own checks via `runCheck` (Bridge capabilities appear only after a pass, cached per
+    executable stamp).
 - [ ] **S5** `/bridge/sessions/:id` WebSocket proxy with a scoped host.json credential (subscriber
   only, interactive sessions only), plus `listSessions`.
 - [ ] **S6** Persistence catalog and reconciler. Import Relay's kept-active list (agree the shape with
@@ -46,6 +65,7 @@ Keep these stable; fields may only be added as optional.
 
 ## Log
 
+- 2026-12-23: Switchboard S1–S3 pushed and **deployed on tom-ai-machine** with `bridge.enabled` (backup: `~/.switchboard/host.json.bak-pre-bridge`). All 8 tmux sessions survived the restart. The other two hosts are not yet updated. S4 is designed (above).
 - 2026-12-23: Tom chose **MIT** and, until npm, a **git dependency**. `scripts/release-dist.sh --push` commits the packed npm package to the orphan branch `dist` and tags it `dist/v<version>`. Consumers use `"harness-bridge": "github:t-hem/harness-bridge#dist/v1.0.0-rc.2"`. TS bumped to 1.0.0-rc.2 (Python to follow, Wren).
 - 2026-12-23: Fixes from Wren's end-to-end test. The Claude plugin now skips headless `claude -p`, whose print mode waits for async hooks. The runtime refuses socket paths over 107 bytes, which Linux truncates silently. Self-hosted sockets fall back to `/tmp/hb-<uid>/` when the registry path is too long.
 - 2026-12-23: Claude: the confirming UserPromptSubmit waits on `awaitContext` (agreed with Wren), closing the first-turn identity gap.
