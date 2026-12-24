@@ -4,14 +4,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { BindingRuntime } from "harness-bridge/binding";
 import { discoverAdapters, prepare, runCheck } from "harness-bridge/host";
 import { BindingClient } from "harness-bridge";
-import { ClaudeSession, TOOL } from "../lib/session.mjs";
+import { ClaudeSession, TOOL, lastModel } from "../lib/session.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const adapter = () => discoverAdapters([path.resolve(here, "../..")]).byId("claude-code");
@@ -231,4 +231,45 @@ test("headless claude -p with the plugin finishes and starts no binding", { skip
     try { entries = readdirSync(path.join(w, "harness-bridge")); } catch { /* never created */ }
     assert.deepEqual(entries.filter((e) => !e.endsWith(".starting")), []);
   } finally { model.server.close(); rmSync(w, { recursive: true, force: true }); }
+});
+
+test("the model comes from SessionStart, then from the transcript's last main assistant entry at Stop", async () => {
+  const r = await rig();
+  const dir = tmp();
+  const transcript = path.join(dir, "t.jsonl");
+  const line = (o) => JSON.stringify(o) + "\n";
+  try {
+    r.session.event({ hook_event_name: "SessionStart", session_id: "A", source: "startup", model: "claude-opus-5-5" });
+    await settle();
+    assert.equal((await r.client.snapshot()).model, "claude-opus-5-5");
+    // After /model: the main answer is on the new model; a subagent and a synthetic entry come later.
+    writeFileSync(transcript, "partial line from before\n" + line({ type: "assistant", message: { model: "claude-opus-5-5" } })
+      + line({ type: "user", message: { content: "hi" } })
+      + line({ type: "assistant", message: { model: "claude-opus-5-6" } })
+      + line({ type: "assistant", isSidechain: true, message: { model: "claude-haiku-5-5" } })
+      + line({ type: "assistant", message: { model: "<synthetic>" } }));
+    r.session.event({ hook_event_name: "UserPromptSubmit", session_id: "A" });
+    r.session.event({ hook_event_name: "Stop", session_id: "A", transcript_path: transcript });
+    await settle();
+    assert.equal((await r.client.snapshot()).model, "claude-opus-5-6");
+    assert.deepEqual(r.events.filter((e) => e.type === "model.changed").map((e) => e.data.model), ["claude-opus-5-5", "claude-opus-5-6"]);
+    // The same model again, or an unreadable transcript, changes nothing.
+    r.session.event({ hook_event_name: "Stop", session_id: "A", transcript_path: transcript });
+    r.session.event({ hook_event_name: "Stop", session_id: "A", transcript_path: path.join(dir, "missing.jsonl") });
+    await settle();
+    assert.equal(r.events.filter((e) => e.type === "model.changed").length, 2);
+  } finally { await r.done(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("lastModel reads only the tail of a large transcript", () => {
+  const dir = tmp();
+  try {
+    const transcript = path.join(dir, "big.jsonl");
+    const filler = JSON.stringify({ type: "user", message: { content: "x".repeat(1000) } }) + "\n";
+    writeFileSync(transcript, JSON.stringify({ type: "assistant", message: { model: "old" } }) + "\n" + filler.repeat(2000));
+    assert.equal(lastModel(transcript), null, "an entry beyond the tail is not found");
+    writeFileSync(transcript, filler.repeat(2000) + JSON.stringify({ type: "assistant", message: { model: "new" } }) + "\n");
+    assert.equal(lastModel(transcript), "new");
+    assert.equal(lastModel(undefined), null);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

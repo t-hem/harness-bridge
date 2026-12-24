@@ -79,6 +79,9 @@ working unchanged: their plugin hooks see the caller's record and stay out of th
   `--strict-mcp-config`.
 - `toolPolicy.allow`: built-in names become `--tools`, `server.tool` becomes `mcp__server__tool`,
   and `--permission-mode dontAsk` denies everything else.
+- `model`: from the SessionStart hook, then at each Stop from the transcript's last main assistant
+  entry (subagent and `<synthetic>` entries are skipped). Claude Code has no hook for `/model`, so
+  a switch shows up once the new model has answered a turn.
 - Not yet: title detection, and a self-hosted binding for `claude` started outside a launch plan
   (a plugin).
 - `injectContext`: slots go into the model's context as hook `additionalContext`: `everyTurn` and

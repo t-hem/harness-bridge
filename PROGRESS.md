@@ -165,3 +165,12 @@ The Pi adapter mapped `job-finder.search` to `mcp__job-finder__search`, but Pi n
 `mcp__job_finder__search` (non-identifier characters become `_`, long names get a hash), so a
 `--tools` allowlist silently disabled it. The adapter now uses Pi's own naming. Switchboard
 f5081cf passes a Pi task's tool list as toolPolicy, so Pi tasks with tools launch again.
+
+### 2026-12-24 — Claude Code model (rc.7)
+
+The claude-code adapter never set the snapshot `model`, so Relay showed a stale model after
+`/model`. It now takes `model` from SessionStart, and at each Stop reads the transcript's tail
+for the last main-conversation assistant entry's `message.model` (skipping sidechain and
+`<synthetic>`), emitting `model.changed` on a change. Asked for by Wren. Running sessions get it
+on their next launch: the hook handling lives in the wrapper process.
+
