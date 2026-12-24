@@ -2,12 +2,23 @@
 // Control operations for Pi. The binding runs inside Pi as an extension (extension/index.mjs),
 // so the plan is pi itself plus `-e` and a private environment variable.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { runControl, adapterError } from "harness-bridge/adapter";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
+
+// Pi's own MCP tool name (pi-mcp naming.js createMcpToolName): `mcp__<server>__<tool>` with every
+// character outside [A-Za-z0-9_] replaced by `_`, and a hash suffix past 64 characters. --tools
+// matches these names, so `job-finder.search` must become `mcp__job_finder__search`.
+function piToolName(server, tool) {
+  const name = `mcp__${server}__${tool}`.replace(/[^A-Za-z0-9_]/g, "_");
+  if (name.length <= 64) return name;
+  const hash = createHash("sha256").update(`${server}\0${tool}`).digest("hex").slice(0, 8);
+  return `${name.slice(0, 64 - hash.length - 1)}_${hash}`;
+}
 const manifest = JSON.parse(readFileSync(path.join(dir, "manifest.json"), "utf8"));
 const extension = path.join(dir, "extension", "index.mjs");
 
@@ -37,7 +48,7 @@ function plan(req, resume) {
   if (req.model) flags.push("--model", req.model);
   if (req.instructions) flags.push("--append-system-prompt", req.instructions);
   if (req.toolPolicy?.allow) {
-    const tools = req.toolPolicy.allow.map((t) => { const i = t.indexOf("."); return i < 0 ? t : `mcp__${t.slice(0, i)}__${t.slice(i + 1)}`; });
+    const tools = req.toolPolicy.allow.map((t) => { const i = t.indexOf("."); return i < 0 ? t : piToolName(t.slice(0, i), t.slice(i + 1)); });
     flags.push("--tools", tools.join(","));
   }
   if (resume) flags.push("--session", req.conversationId);
