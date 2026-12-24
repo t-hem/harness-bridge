@@ -1,0 +1,54 @@
+#!/usr/bin/env node
+// Delivery check for Codex launched through this adapter's plan: the installed codex in a private
+// tmux server, with an isolated CODEX_HOME whose only provider is a local stand-in for the
+// Responses API. Deliver one message as the binding owner. Pass only if the model received the
+// exact text and the binding reported the receipt as delivered.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { runCheckEntry } from "harness-bridge/adapter";
+import { BindingClient } from "harness-bridge";
+import { fakeOpenAI, privateTmux, deliverAndWait, waitFor } from "harness-bridge/checkkit";
+
+const dir = path.dirname(fileURLToPath(import.meta.url));
+
+/** A CODEX_HOME with one provider pointing at the fake model and the workdir trusted. */
+export function isolatedCodexHome(workdir, origin) {
+  const home = path.join(workdir, "codex-home");
+  mkdirSync(home, { recursive: true, mode: 0o700 });
+  writeFileSync(path.join(home, "config.toml"), [
+    `model = "cheap"`, `model_provider = "fixture"`, `check_for_update_on_startup = false`,
+    `[model_providers.fixture]`, `name = "fixture"`, `base_url = ${JSON.stringify(origin + "/v1")}`, `wire_api = "responses"`, `env_key = "HB_FIXTURE_KEY"`,
+    `[projects.${JSON.stringify(workdir)}]`, `trust_level = "trusted"`, "",
+  ].join("\n"));
+  return home;
+}
+
+await runCheckEntry(async ({ executable, workdir, timeoutMs }) => {
+  let version;
+  try { version = /(\d+\.\d+\.\d+)/.exec(execFileSync(executable, ["--version"], { encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "pipe"] }))?.[1]; }
+  catch { return { result: "unavailable", detail: `${executable} --version failed` }; }
+  const model = await fakeOpenAI();
+  const tmux = privateTmux(workdir);
+  try {
+    const home = isolatedCodexHome(workdir, model.origin);
+    const state = path.join(workdir, "state");
+    const run = path.join(workdir, "run");
+    for (const d of [state, run]) mkdirSync(d, { recursive: true, mode: 0o700 });
+    const sock = path.join(run, "b.sock");
+    const req = { session: { id: "check", generation: 1 }, executable, cwd: workdir, mode: "interactive", binding: { socket: sock }, stateDir: state };
+    const { result: plan } = JSON.parse(execFileSync(path.join(dir, "..", "adapter"), ["prepareLaunch"], { input: JSON.stringify(req), encoding: "utf8" }));
+    const env = { PATH: process.env.PATH, HOME: process.env.HOME, TERM: "xterm-256color", XDG_RUNTIME_DIR: workdir, CODEX_HOME: home, HB_FIXTURE_KEY: "fixture", ...plan.env };
+    tmux.start(env, plan.argv);
+    const deadline = Date.now() + timeoutMs;
+    const client = await waitFor(() => BindingClient.connect(sock, { client: "check", role: "owner", timeoutMs: 2000 }), deadline);
+    if (!client) return { result: "fail", version, detail: "the binding socket never answered", diagnostics: tmux.screen() };
+    const r = await deliverAndWait(client, model, deadline);
+    client.close();
+    return r.ok ? { result: "pass", version, detail: r.detail } : { result: "fail", version, detail: r.detail, diagnostics: tmux.screen() };
+  } finally {
+    await tmux.stop();
+    model.server.close();
+  }
+});

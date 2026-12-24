@@ -96,6 +96,65 @@ export function privateTmux(workdir: string): PrivateTmux {
 }
 
 /** Wait until something answers connect(), e.g. a binding socket. */
+/**
+ * Answers OpenAI-style requests with "ok": the Responses API (Codex) and Chat Completions
+ * (Mistral Vibe and other OpenAI-compatible clients), streamed or not. Model listings get one
+ * model named "cheap". Records request bodies like fakeAnthropic.
+ */
+export function fakeOpenAI(): Promise<FakeModel> {
+  const seen: string[] = [];
+  let n = 0;
+  const sse = (res: http.ServerResponse, events: [string | null, unknown][]): void => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    for (const [event, data] of events) res.write((event ? `event: ${event}\n` : "") + `data: ${typeof data === "string" ? data : JSON.stringify(data)}\n\n`);
+    res.end();
+  };
+  const server = http.createServer((req, res) => {
+    let body = "";
+    req.setEncoding("utf8");
+    req.on("data", (c: string) => (body += c));
+    req.on("end", () => {
+      const url = (req.url ?? "").split("?")[0]!;
+      if (req.method === "GET" && url.endsWith("/models")) {
+        res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ object: "list", data: [{ id: "cheap", object: "model", created: 0, owned_by: "fixture" }] }));
+        return;
+      }
+      let parsed: { stream?: unknown } = {};
+      try { parsed = JSON.parse(body) as { stream?: unknown }; } catch { /* not JSON */ }
+      const stream = parsed.stream === true;
+      if (url.endsWith("/responses")) {
+        seen.push(body);
+        const id = `resp_${++n}`, msg = `msg_${n}`;
+        const item = { type: "message", role: "assistant", id: msg, status: "completed", content: [{ type: "output_text", text: "ok", annotations: [] }] };
+        const usage = { input_tokens: 1, input_tokens_details: null, output_tokens: 1, output_tokens_details: null, total_tokens: 2 };
+        sse(res, [
+          ["response.created", { type: "response.created", response: { id } }],
+          ["response.output_item.added", { type: "response.output_item.added", output_index: 0, item: { ...item, status: "in_progress", content: [] } }],
+          ["response.output_text.delta", { type: "response.output_text.delta", item_id: msg, output_index: 0, content_index: 0, delta: "ok" }],
+          ["response.output_item.done", { type: "response.output_item.done", output_index: 0, item }],
+          ["response.completed", { type: "response.completed", response: { id, usage } }],
+        ]);
+        return;
+      }
+      if (url.endsWith("/chat/completions")) {
+        seen.push(body);
+        const id = `chatcmpl_${++n}`, created = Math.floor(Date.now() / 1000);
+        const usage = { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 };
+        if (!stream) {
+          res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ id, object: "chat.completion", created, model: "cheap",
+            choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }], usage }));
+          return;
+        }
+        const chunk = (delta: unknown, finish: string | null, extra = {}) => ({ id, object: "chat.completion.chunk", created, model: "cheap", choices: [{ index: 0, delta, finish_reason: finish }], ...extra });
+        sse(res, [[null, chunk({ role: "assistant", content: "" }, null)], [null, chunk({ content: "ok" }, null)], [null, chunk({}, "stop", { usage })], [null, "[DONE]"]]);
+        return;
+      }
+      res.writeHead(404).end();
+    });
+  });
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ server, seen, origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}` })));
+}
+
 export async function waitFor<T>(connect: () => Promise<T>, deadline: number, intervalMs = 200): Promise<T | null> {
   while (Date.now() < deadline) {
     try { return await connect(); } catch { await sleep(intervalMs); }

@@ -115,3 +115,12 @@ Keep these stable; fields may only be added as optional.
 - ~~Remote access for consumers on another host~~ Agreed: host service proxies the binding frames over
   an authenticated WebSocket (Switchboard: `/bridge/sessions/:id`, scoped host.json credential,
   subscriber role only). Standalone Bridge host service before Relay removes its last own listener.
+
+### 2026-12-23 — Codex adapter
+
+`adapters/codex`: the TUI runs against its own app-server through `wrapper/bind`, which relays
+the JSON-RPC connection (ported from Switchboard's codex-delivery.mjs) onto a BindingRuntime.
+observe, attention, deliver (+interrupt via turn/steer), mcp (SecretRef headers as
+env_http_headers), instructions (developer_instructions) and resume, all verified against codex
+0.180.0 with a fake Responses server. `checkkit` gains `fakeOpenAI` (Responses and Chat Completions).
+
