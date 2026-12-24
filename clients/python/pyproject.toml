@@ -1,10 +1,11 @@
 [project]
 name = "harness-bridge"
-version = "1.0.0rc1"
+version = "1.0.0rc2"
 description = "Python client for Harness Bridge session bindings"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
+license-files = ["LICENSE"]
 dependencies = []
 
 [project.optional-dependencies]

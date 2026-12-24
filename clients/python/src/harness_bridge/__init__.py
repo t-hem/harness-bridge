@@ -5,7 +5,7 @@ from .errors import BridgeError, ConnectionClosed, GapDetected
 from .registry import binding_for_harness, list_bindings, registry_dir
 from .transport import UnixTransport, WebSocketTransport, connect
 
-__version__ = "1.0.0rc1"
+__version__ = "1.0.0rc2"
 __all__ = [
     "BRIDGE_MAJOR", "BindingClient", "BridgeError", "ConnectionClosed", "GapDetected",
     "UnixTransport", "WebSocketTransport", "binding_for_harness", "connect", "list_bindings", "registry_dir",
