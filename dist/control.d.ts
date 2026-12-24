@@ -6,6 +6,8 @@ export interface RunOptions {
     /** Working directory for the entry process. Defaults to the adapter directory. */
     cwd?: string;
 }
+/** Whether `file` is a script run by `#!/usr/bin/env node` (or a direct node shebang). */
+export declare function nodeScript(file: string): boolean;
 /** Spawns `file args` with JSON on stdin and returns the parsed Response's result. */
 export declare function runJson(file: string, args: string[], request: unknown, opts: RunOptions, label: string): Promise<Record<string, unknown>>;
 export declare function describe(adapter: InstalledAdapter, opts: RunOptions): Promise<DescribeResult>;

@@ -21,7 +21,7 @@ function plan(req, resume) {
   if (resume) harnessArgs.push("--resume", req.conversationId);
   return {
     argv: [wrapper, "--socket", req.binding.socket, "--session", req.session.id, "--generation", String(req.session.generation), "--cwd", req.cwd, "--", req.executable, ...harnessArgs],
-    env: {},
+    env: { HB_NODE: process.execPath },
     cleanup: {},
     capabilities: caps,
   };
