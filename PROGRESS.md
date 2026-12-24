@@ -27,7 +27,7 @@ Switchboard commit.
   socket and generation persist with the session (tmux recovery). A `BridgeSession` owner
   connection maps conversation/title/attention/turn/ended events onto the Session, replacing the
   title-observer and attention files for that session. `observeInput` is forwarded from PTY input.
-- [ ] **S3** `POST /sessions/:id/deliveries` goes through binding `deliver` for Bridge sessions. The
+- [x] **S3** (Switchboard edce723) `POST /sessions/:id/deliveries` goes through binding `deliver` for Bridge sessions. The
   `delivery` field derives from capabilities.
 - [ ] **S4** Task (managed) launches through the Bridge: mcpServers, toolPolicy, prompt and
   instructions replace harness-mcp.ts and pi-extension.ts. Delivery checks run through Bridge
