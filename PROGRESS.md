@@ -55,7 +55,7 @@ Switchboard commit.
   only, interactive sessions only), plus `listSessions`.
 - [x] **S6** (Switchboard 588a6a9, deployed; shape agreed with Wren 2026-12-23; Relay hands over per host once its side ships) Persistence catalog and reconciler. Import Relay's kept-active list (agree the shape with
   Wren first). Relay's loop goes off only after the import is verified.
-- [ ] **S7** Execution view v2 (open/complete/error; retire stalled/awaiting_result). Web UI driven by
+- [x] **S7** (Switchboard c02f18f + 447980e, deployed; v1 statuses kept until consumers migrate) Execution view v2 (open/complete/error; retire stalled/awaiting_result). Web UI driven by
   capabilities.
 - [ ] **S8** Remove the legacy adapters and settings; migration notes. Codex and Vibe adapters must
   exist in the Bridge first.
