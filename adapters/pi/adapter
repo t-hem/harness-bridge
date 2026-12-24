@@ -32,6 +32,8 @@ function plan(req, resume) {
     mcpFile = path.join(req.stateDir, "pi-mcp.json");
     writeFileSync(mcpFile, JSON.stringify(req.mcpServers), { mode: 0o600 });
   }
+  // --no-extensions also drops Pi's built-in MCP support, which registered servers need.
+  if (req.mcpServers?.length && (flags.includes("--no-extensions") || flags.includes("-ne"))) flags.push("-e", "builtin:mcp");
   if (req.model) flags.push("--model", req.model);
   if (req.instructions) flags.push("--append-system-prompt", req.instructions);
   if (req.toolPolicy?.allow) {

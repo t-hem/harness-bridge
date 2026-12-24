@@ -49,7 +49,8 @@ launch plan is `pi -e extension/index.mjs …` plus one private environment vari
 - **MCP.** `pi.registerMcpServer(name, {…, exposure: "direct"})` on every load, so the tools
   are `mcp__<server>__<tool>`. A SecretRef becomes `${NAME}`, which Pi expands itself, so the
   secret never lands in a file. A server of the same name in the user's `mcp.json` takes
-  precedence: that is Pi's rule.
+  precedence: that is Pi's rule. With `--no-extensions` in `extraArgs`, the plan adds
+  `-e builtin:mcp`, because that flag also removes Pi's built-in MCP support.
 - **Flags.** `--model`, `--append-system-prompt`, `--tools` (toolPolicy: built-ins by Pi's
   names, `server.tool` → `mcp__server__tool`), `--session <id>` to resume, the prompt as the last
   positional argument (refused if it starts with `-`). `extraArgs` may not manage the session or
