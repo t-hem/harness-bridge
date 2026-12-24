@@ -64,7 +64,7 @@ export async function pluginHookSocket({ start = true } = {}) {
     try { closeSync(openSync(lock, "wx", 0o600)); mine = true; }
     catch { try { if (Date.now() - statSync(lock).mtimeMs > 15000) { rmSync(lock, { force: true }); closeSync(openSync(lock, "wx", 0o600)); mine = true; } } catch { /* another starter */ } }
     if (mine) {
-      const child = spawn(process.execPath, [path.join(here, "..", "wrapper", "bind"), "--sidecar", "--harness-pid", String(pid), "--cwd", process.cwd()],
+      const child = spawn(process.execPath, [path.join(here, "..", "wrapper", "bind.mjs"), "--sidecar", "--harness-pid", String(pid), "--cwd", process.cwd()],
         { detached: true, stdio: "ignore", env: process.env });
       child.unref();
     }

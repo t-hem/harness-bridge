@@ -1,6 +1,7 @@
 // Runs adapter control operations and checks: `<entry> <op>`, one JSON request on stdin, one
 // JSON response on stdout. The caller passes the environment it will spawn the harness with.
 import { spawn } from "node:child_process";
+import { closeSync, openSync, readSync } from "node:fs";
 import { realpathSync } from "node:fs";
 import path from "node:path";
 import type {
@@ -26,11 +27,25 @@ function fail(code: BridgeError["code"], message: string, retryable = false): ne
   throw new BridgeRequestError({ code, message, retryable });
 }
 
+/** Whether `file` is a script run by `#!/usr/bin/env node` (or a direct node shebang). */
+export function nodeScript(file: string): boolean {
+  let fd: number | undefined;
+  try {
+    fd = openSync(file, "r");
+    const head = Buffer.alloc(64);
+    const n = readSync(fd, head, 0, head.length, 0);
+    return /^#!\s*(\/usr\/bin\/env\s+(-S\s+)?node|\S*\/node)(\s|$)/.test(head.toString("utf8", 0, n));
+  } catch { return false; } finally { if (fd !== undefined) closeSync(fd); }
+}
+
 /** Spawns `file args` with JSON on stdin and returns the parsed Response's result. */
 export function runJson(file: string, args: string[], request: unknown, opts: RunOptions, label: string): Promise<Record<string, unknown>> {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT[args[0] ?? ""] ?? 15_000;
   return new Promise((resolve, reject) => {
-    const child = spawn(file, args, { cwd: opts.cwd, env: opts.env, stdio: ["pipe", "pipe", "pipe"] });
+    // An adapter written in Node runs with this process's Node, not whichever `node` the harness
+    // environment's PATH finds first (it may be older than the runtime supports).
+    const [cmd, argv] = nodeScript(file) ? [process.execPath, [file, ...args]] : [file, args];
+    const child = spawn(cmd, argv, { cwd: opts.cwd, env: opts.env, stdio: ["pipe", "pipe", "pipe"] });
     const out: Buffer[] = [];
     let size = 0;
     let stderr = "";

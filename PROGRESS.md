@@ -141,3 +141,11 @@ Switchboard's UI (eea665f adds the 📌 toggle and a list of kept conversations 
 running). The first live Bridge session (Wren's Pi teammate) launched and connected fine.
 Next: S8 legacy removal, which needs the Bridge enabled on tom-llm-machine and the laptop first.
 
+### 2026-12-23 — Node independence (rc.5)
+
+Found enabling the Bridge on tom-laptop-linux, whose agent PATH starts with Node 18: every
+`#!/usr/bin/env node` adapter failed. The host client now runs Node adapter entries (control and
+checks) with its own Node, and `wrapper/bind` (claude-code, codex, sample) is a sh launcher for
+`bind.mjs` using the plan's `HB_NODE`. Hooks, MCP servers and the Vibe relay already used an
+absolute Node.
+

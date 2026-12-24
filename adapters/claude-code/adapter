@@ -78,7 +78,7 @@ function plan(req, resume) {
   return {
     argv: [path.join(dir, "wrapper", "bind"), "--socket", req.binding.socket, "--session", req.session.id, "--generation", String(req.session.generation),
       "--cwd", req.cwd, "--state-dir", stateDir, "--capabilities", caps.join(","), "--", req.executable, ...flags],
-    env: {},
+    env: { HB_NODE: process.execPath },
     cleanup: {},
     capabilities: caps,
   };
