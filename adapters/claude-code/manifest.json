@@ -5,7 +5,7 @@
   "entry": "./adapter",
   "executables": ["claude"],
   "platforms": ["linux"],
-  "capabilities": ["launch", "resume", "observe", "attention", "deliver", "mcp", "instructions", "toolPolicy", "observeInput"],
+  "capabilities": ["launch", "resume", "observe", "attention", "deliver", "mcp", "instructions", "toolPolicy", "observeInput", "injectContext", "injectContext.nextAction"],
   "checks": [{ "id": "delivery", "entry": "./checks/delivery", "gates": ["deliver"] }],
   "minHarnessVersion": "2.1.0"
 }

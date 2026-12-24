@@ -44,4 +44,9 @@ adapter.
 - `toolPolicy.allow`: built-in names become `--tools`, `server.tool` becomes `mcp__server__tool`,
   and `--permission-mode dontAsk` denies everything else.
 - Not yet: title detection, and a self-hosted binding for `claude` started outside a launch plan
-  (a plugin). `injectContext` is planned (UserPromptSubmit and PostToolUse `additionalContext`).
+  (a plugin).
+- `injectContext`: slots go into the model's context as hook `additionalContext`: `everyTurn` and
+  `nextTurn` at SessionStart (also after compaction) and UserPromptSubmit, `nextAction` after the
+  main conversation's next tool call (PostToolUse) or turn, whichever comes first. Subagents' tool
+  calls don't take it. A brand-new conversation is announced at its first prompt, so context a
+  subscriber sets in reaction to that `conversation.changed` arrives from the first tool call on.

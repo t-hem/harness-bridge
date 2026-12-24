@@ -14,6 +14,7 @@ Kept current at every step so work can resume after an interruption. Newest entr
 
 ## Log
 
+- 2026-12-23: Claude Code adapter: `injectContext` and `injectContext.nextAction` (Wren). Slots reach the model as hook additionalContext at SessionStart/UserPromptSubmit (turn) and the main conversation's PostToolUse (action). Tested with the runtime.
 - 2026-12-23: **Claude Code adapter** (switchboard-dev): `adapters/claude-code`, ported from Switchboard
   (wake delivery through asyncRewake plus `receive_message` MCP tool with digest acknowledgement, attention,
   conversation confirmation, turns, observeInput dismissal, MCP binding with `${ENV}` secrets, tool policy,

@@ -18,11 +18,11 @@ const adapter = () => discoverAdapters([path.resolve(here, "../..")]).byId("clau
 const settle = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 const tmp = () => mkdtempSync(path.join(os.tmpdir(), "hb-claude-"));
 
-async function rig() {
+async function rig(extraCaps = []) {
   const dir = tmp();
   let session;
   const runtime = new BindingRuntime({
-    adapterId: "claude-code", adapterRevision: 1, capabilities: ["launch", "observe", "attention", "deliver", "observeInput"],
+    adapterId: "claude-code", adapterRevision: 1, capabilities: ["launch", "observe", "attention", "deliver", "observeInput", ...extraCaps],
     harnessPid: process.pid, session: { id: "s1", generation: 1 }, socketPath: path.join(dir, "b.sock"), registryDir: path.join(dir, "reg"),
     driver: { dispatch: (d) => session.dispatch(d), observeInput: (b) => session.observeInput(b) },
   });
@@ -153,4 +153,29 @@ test("delivery check against the installed Claude Code", { skip: claude ? false 
     const r = await runCheck(adapter(), "delivery", { executable: claude, workdir: w, timeoutMs: 60000 }, { env: process.env });
     assert.equal(r.result, "pass", `${r.detail}\n${r.diagnostics ?? ""}`);
   } finally { rmSync(w, { recursive: true, force: true }); }
+});
+
+test("injected context reaches the model through hook additionalContext", async () => {
+  const r = await rig(["injectContext", "injectContext.nextAction"]);
+  const ctx = (reply) => (reply.stdout ? JSON.parse(reply.stdout).hookSpecificOutput : null);
+  try {
+    r.session.event({ hook_event_name: "SessionStart", session_id: "A", source: "resume" });
+    await r.client.injectContext({ key: "relay.identity", content: "You are @wren", scope: "everyTurn" });
+    await r.client.injectContext({ key: "relay.inbox", content: "1 unread", scope: "nextAction" });
+    // A subagent's tool call doesn't take it; the main conversation's next one does, once.
+    assert.equal(r.session.event({ hook_event_name: "PostToolUse", tool_name: "Bash", agent_id: "sub1" }).stdout, undefined);
+    assert.deepEqual(ctx(r.session.event({ hook_event_name: "PostToolUse", tool_name: "Bash" })),
+      { hookEventName: "PostToolUse", additionalContext: "1 unread" });
+    assert.equal(r.session.event({ hook_event_name: "PostToolUse", tool_name: "Bash" }).stdout, undefined);
+    // everyTurn comes back at each prompt and after compaction.
+    assert.equal(ctx(r.session.event({ hook_event_name: "UserPromptSubmit", session_id: "A" })).additionalContext, "You are @wren");
+    assert.equal(ctx(r.session.event({ hook_event_name: "SessionStart", session_id: "A", source: "compact" })).additionalContext, "You are @wren");
+    await r.client.injectContext({ key: "relay.identity", content: null, scope: "everyTurn" });
+    assert.equal(r.session.event({ hook_event_name: "UserPromptSubmit", session_id: "A" }).stdout, undefined);
+  } finally { await r.done(); }
+});
+
+test("the launch plan offers injectContext", () => {
+  const manifest = JSON.parse(readFileSync(path.resolve(here, "../manifest.json"), "utf8"));
+  assert.ok(manifest.capabilities.includes("injectContext") && manifest.capabilities.includes("injectContext.nextAction"));
 });

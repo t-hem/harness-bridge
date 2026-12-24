@@ -53,6 +53,14 @@ export class ClaudeSession {
     this.#rt.setConversation(id, reason);
   }
 
+  /** The hook reply that adds injected context (injectContext slots) to the model's context:
+   * "turn" at SessionStart and UserPromptSubmit, "action" after each tool call. */
+  #withContext(hookEventName, point) {
+    const additionalContext = this.#rt.takeContext(point);
+    if (!additionalContext) return { exit: 0 };
+    return { exit: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName, additionalContext } }) };
+  }
+
   /** One hook event. Returns the hook process's reply. */
   event(e) {
     const name = e.hook_event_name;
@@ -66,14 +74,15 @@ export class ClaudeSession {
         else if (e.source === "compact") { /* same conversation */ }
         else if (e.session_id !== this.#rt.conversationId) this.#pending = { id: e.session_id, reason: e.source === "clear" ? "clear" : "start" };
         this.#rt.setIdle();
-        break;
+        // Also after compaction: what was injected earlier may have been summarised away.
+        return this.#withContext(name, "turn");
       }
       case "UserPromptSubmit":
         if (agent) break;
         this.#rt.attentionResolved("main");
         this.#confirm();
         this.#rt.turnStarted("user");
-        break;
+        return this.#withContext(name, "turn");
       case "Stop":
         if (agent) break;
         this.#rt.attentionResolved("main");
@@ -91,8 +100,9 @@ export class ClaudeSession {
         break;
       case "PostToolUse":
         this.#rt.attentionResolved(key);
-        if (!agent && e.tool_name === TOOL) this.#confirmDelivery(e);
-        break;
+        if (agent) break;
+        if (e.tool_name === TOOL) this.#confirmDelivery(e);
+        return this.#withContext(name, "action");
       case "PostToolUseFailure":
       case "PermissionDenied":
         this.#rt.attentionResolved(key);
