@@ -33,7 +33,9 @@ adapter.
   clears attention. Subagents have their own keys.
 - **Delivery:** an `asyncRewake` listener hook is armed on `SessionStart`, `Stop` and
   `StopFailure`. While one waits, the binding is ready. Dispatching releases it with exit 2 and a
-  message telling the model to call `mcp__harness_bridge__receive_message` with the delivery ID.
+  message telling the model to call `mcp__harness_bridge__receive_message` with the delivery ID,
+  and to load it with ToolSearch if it isn't listed (MCP tools are deferred, and the first turn
+  after a resume can start before Claude Code has announced them).
   The content travels in the tool result. A `PostToolUse` whose returned text hashes to the
   delivered content acknowledges it. If the model skips the tool, the receipt stays `uncertain`.
 

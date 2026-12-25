@@ -29,7 +29,9 @@ export class ClaudeSession {
     const release = this.#listener;
     this.#listener = null;
     this.#rt.setReady(false);
-    release({ exit: 2, stderr: `A new message is waiting for you in this session. Call ${this.#tool} with id ${d.deliveryId} and respond to the message it returns.` });
+    // MCP tools are deferred, and on the first turn after a resume Claude Code may not have
+    // listed this one yet: without the hint a model can conclude that it does not exist.
+    release({ exit: 2, stderr: `A new message is waiting for you in this session. Call ${this.#tool} with id ${d.deliveryId} and respond to the message it returns. If that tool is not in your tool list, it is deferred: load it first with ToolSearch, query "select:${this.#tool}".` });
     this.#rt.turnStarted("delivery", d.deliveryId);
     return "dispatched";
   }

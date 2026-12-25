@@ -11,7 +11,7 @@ import { LineSplitter, encodeFrame, isObject } from "../framing.js";
 import { check } from "../validate.js";
 import { MAX_SOCKET_PATH, ensureRegistryDir, registryDir, removeRecord, shortSocketDir, writeRecord } from "./registry.js";
 import { descendsFrom, peerPids } from "./peer.js";
-export const BRIDGE_VERSION = "1.0.0-rc.7";
+export const BRIDGE_VERSION = "1.0.0-rc.8";
 const BRIDGE_MAJOR = 1;
 const BUFFER_MIN_EVENTS = 1000;
 const BUFFER_MIN_MS = 10 * 60_000;
