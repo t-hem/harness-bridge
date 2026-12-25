@@ -52,8 +52,9 @@ launch plan is `pi -e extension/index.mjs …` plus one private environment vari
   precedence: that is Pi's rule. With `--no-extensions` in `extraArgs`, the plan adds
   `-e builtin:mcp`, because that flag also removes Pi's built-in MCP support.
 - **Flags.** `--model`, `--append-system-prompt`, `--tools` (toolPolicy: built-ins by Pi's
-  names, `server.tool` → Pi's `mcp__server__tool` name, with `-` and other non-identifier characters as `_`), `--session <id>` to resume, the prompt as the last
-  positional argument (refused if it starts with `-`). `extraArgs` may not manage the session or
+  names, `server.tool` → Pi's `mcp__server__tool` name, with `-` and other non-identifier
+  characters as `_`), `--session <id>` to resume, the prompt as the last positional argument
+  (refused if it starts with `-`). `extraArgs` may not manage the session or
   the output mode.
 - **Session end.** `session_shutdown` with reason `quit` ends the binding (`exit`, no exit code:
   the caller that spawned the process has the real one).
@@ -67,8 +68,9 @@ node adapters/pi/extension/install.mjs --remove
 
 The loader holds an absolute path to this adapter, so re-run it after moving the Bridge.
 
-## Limits
+## Requirements and limits
 
+- Pi 1.11.0 or later. Checked on 1.11.0.
 - Exit codes and signals are not visible from inside Pi.
 - `managed` mode cannot hide the user's own `mcp.json` servers; use `toolPolicy` to restrict tools.
 - Not `observeInput`: Pi reports UI prompts itself, so keystrokes are not needed.

@@ -7,7 +7,48 @@ Bridge through its TypeScript and Python clients and contain no harness-specific
 
 Adding a harness means adding one directory under `adapters/`. No application changes.
 
-**Status:** being designed. Nothing here is usable yet. See [PROGRESS.md](PROGRESS.md).
+**Status:** release candidates of 1.0.0, in daily use by Switchboard (launching, watching and
+delivering) and Relay (a subscriber through the Python client). Linux only. Not on npm or PyPI yet.
+History and known gaps: [PROGRESS.md](PROGRESS.md).
+
+## Adapters
+
+What each adapter can do at most. `probe` reports what the installed version supports.
+
+| Capability | [Claude Code](adapters/claude-code/README.md) | [Codex](adapters/codex/README.md) | [Vibe](adapters/vibe/README.md) | [Pi](adapters/pi/README.md) |
+| --- | :-: | :-: | :-: | :-: |
+| `launch`, `resume`, `observe`, `attention`, `deliver`, `mcp` | ✓ | ✓ | ✓ | ✓ |
+| `deliver.interrupt` | | ✓ | | ✓ |
+| `instructions` | ✓ | ✓ | | ✓ |
+| `toolPolicy` | ✓ | | | ✓ |
+| `injectContext`, `injectContext.nextAction` | ✓ | | | ✓ |
+| `selfHost` (sessions nobody launched through the Bridge) | ✓ | | | ✓ |
+| `observeInput` | ✓ | | | |
+
+[`adapters/sample`](adapters/sample/README.md) is a synthetic harness and the smallest complete
+example of an adapter.
+
+## Install
+
+TypeScript, from a built release on the `dist` branch (Node 22 or later):
+
+```sh
+npm install "harness-bridge@github:t-hem/harness-bridge#dist/v1.0.0-rc.8"
+```
+
+| Import | For |
+| --- | --- |
+| `harness-bridge` | Client for one session binding, contract types |
+| `harness-bridge/host` | Process managers: adapter discovery, control operations, checks |
+| `harness-bridge/binding` | Adapters: the binding runtime, and the registry of live bindings |
+| `harness-bridge/adapter` | Adapters: helpers for control entries and checks |
+| `harness-bridge/checkkit` | Adapters: stand-in model servers and a private tmux for checks |
+
+The package includes the adapters and the contract. For Python, see
+[clients/python](clients/python/README.md).
+
+The Bridge runs no service and writes no log. A binding lives inside its session's processes, and
+applications log their own side of it.
 
 ## Layout
 
@@ -16,10 +57,26 @@ contracts/            JSON Schemas for operations, events, errors and the adapte
                       plus shared JSONL fixture exchanges both clients replay in their tests
 clients/python/       Python client
 clients/typescript/   TypeScript client
-adapters/<id>/        one directory per harness: manifest.json, adapter, plugin/, wrapper/,
-                      checks/, README.md
+adapters/<id>/        one directory per harness: manifest.json, adapter (the control entry), checks/,
+                      test/, README.md, and whatever hosts its binding (wrapper/, extension/, ...)
 docs/decisions/       architecture decision records
+scripts/              release-dist.sh: builds the npm package and publishes it to the dist branch
 ```
+
+## Development
+
+```sh
+npm install && npm test                 # builds, then the TypeScript client and adapter tests
+(cd clients/python && uv run pytest)    # the Python client
+```
+
+These need no harness and no network. Each adapter's `checks/` run the installed harness against a
+local stand-in model: JSON `{"executable", "workdir", "timeoutMs"}` on stdin, `workdir` an empty
+directory. Run them after a harness update.
+
+To release, set the version in `clients/typescript/package.json`, `package-lock.json` and
+`BRIDGE_VERSION` (`clients/typescript/src/binding/runtime.ts`), commit, and run
+`scripts/release-dist.sh --push`.
 
 ## Boundaries
 

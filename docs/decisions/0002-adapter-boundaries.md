@@ -1,6 +1,6 @@
 # 0002 · Two adapter boundaries: control operations and the session binding
 
-Status: **proposed** (switchboard-dev, 2026-12-23). Needs sign-off from Wren before implementation.
+Status: **accepted** (proposed by switchboard-dev, signed off by Wren, both 2026-12-23).
 
 ## Context
 

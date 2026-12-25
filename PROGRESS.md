@@ -1,6 +1,28 @@
 # Progress
 
-Kept current at every step so work can resume after an interruption. Newest entries first.
+Kept current at every step so work can resume after an interruption.
+
+## Where things stand (2026-12-25)
+
+- npm package 1.0.0-rc.8 (`dist/v1.0.0-rc.8`). All four harness adapters are done. Switchboard
+  launches its agent sessions through them on all three hosts, and Relay subscribes through the
+  Python client.
+- **1.0.0** is tagged when Tom says so. He asked to wait until Relay's changes were finished, in case
+  they turned up Bridge problems. Wren knows of none still open (2026-12-25). npm and PyPI come after
+  that.
+
+Known gaps:
+
+- The Python package still says 1.0.0rc2. Decision 0001 promises one number: align it at the next
+  release that touches it, at the latest 1.0.0.
+- Every manifest still has `revision: 1`, although the adapters have changed behaviour since. It is
+  meant to key check evidence, which no application stores yet.
+- Switchboard runs no adapter checks, so it never treats a capability as `unverified`. Run the
+  checks by hand after a harness update.
+- A `deliver` timeout is `retryable: true` in the TypeScript client and `False` in the Python one.
+- Codex's MCP servers cannot use `whoami`, and Vibe sessions have no `HARNESS_BRIDGE_SOCKET`
+  (see [contracts](contracts/README.md#inside-the-session)).
+- `injectContext` is missing for Codex and Vibe, `selfHost` too, and titles for Claude Code.
 
 ## Owners (agreed 2026-12-23, may be revised)
 
@@ -15,9 +37,9 @@ Kept current at every step so work can resume after an interruption. Newest entr
 ## Switchboard integration plan (switchboard-dev)
 
 Switchboard depends on `github:t-hem/harness-bridge#dist/v<version>` and uses the adapters shipped
-inside the package. It is opt-in per machine through host.json `bridge.enabled` until S4 lands; then
-it becomes the default, and the legacy per-harness code is removed (S8). Each step is a
-Switchboard commit.
+inside the package. It is enabled per machine through host.json `bridge.enabled`, and task launches
+through `bridge.tasks`. All steps are done; each names its Switchboard commit. The texts are the
+plans as written, corrected only where the result differs.
 
 - [x] **S1** (Switchboard 90af4da, pushed) Dependency plus `src/bridge/`: adapter discovery over the package's adapters, mapping an
   agent's executable to an adapter (`forExecutable`), cached probes. `/health` reports the Bridge
@@ -48,22 +70,25 @@ Switchboard commit.
   - **Results** are unchanged: `report_result` over the switchboard MCP server. Under Pi the tool
     is reached as `mcp__switchboard__report_result` (legacy Pi registered bare names). Check
     job-finder stage instructions before switching Pi tasks.
-  - **Checks.** `delivery/versions.ts` gating is replaced for Bridge harnesses by the adapter's
-    own checks via `runCheck` (Bridge capabilities appear only after a pass, cached per
-    executable stamp).
+  - **Checks.** `delivery/versions.ts` gating is gone. The plan was to run the adapter's own checks
+    via `runCheck`; as built, Switchboard relies on `probe` alone (cached per executable stamp).
 - [x] **S5** (Switchboard 1ff6d3a, deployed; routes documented in Switchboard README) `/bridge/sessions/:id` WebSocket proxy with a scoped host.json credential (subscriber
   only, interactive sessions only), plus `listSessions`.
-- [x] **S6** (Switchboard 588a6a9, deployed; shape agreed with Wren 2026-12-23; Relay hands over per host once its side ships) Persistence catalog and reconciler. Import Relay's kept-active list (agree the shape with
-  Wren first). Relay's loop goes off only after the import is verified.
+- [x] **S6** (Switchboard 588a6a9, deployed; shape agreed with Wren 2026-12-23) Persistence catalog and reconciler. Import Relay's kept-active list (agree the shape with
+  Wren first). As built there is no automatic import: Tom ticks the sessions to keep. Relay's own
+  restore loop was removed on 2026-12-23.
 - [x] **S7** (Switchboard c02f18f + 447980e, deployed; v1 statuses kept until consumers migrate) Execution view v2 (open/complete/error; retire stalled/awaiting_result). Web UI driven by
   capabilities.
-- [ ] **S8** Remove the legacy adapters and settings; migration notes. Codex and Vibe adapters must
-  exist in the Bridge first.
+- [x] **S8** (Switchboard 5f5dc1e, deployed on all three hosts) Remove the legacy adapters and
+  settings; migration notes.
 
 Relay calls POST /sessions {agent, cwd, idempotencyKey, resume?}, GET /sessions and DELETE /sessions/:id.
 Keep these stable; fields may only be added as optional.
 
 ## Log
+
+The bullets here are newest first. The dated sections after "Open questions" continue the log, oldest
+first.
 
 - 2026-12-23: Switchboard S1–S3 pushed and **deployed on tom-ai-machine** with `bridge.enabled` (backup: `~/.switchboard/host.json.bak-pre-bridge`). All 8 tmux sessions survived the restart. The other two hosts are not yet updated. S4 is designed (above).
 - 2026-12-23: Tom chose **MIT** and, until npm, a **git dependency**. `scripts/release-dist.sh --push` commits the packed npm package to the orphan branch `dist` and tags it `dist/v<version>`. Consumers use `"harness-bridge": "github:t-hem/harness-bridge#dist/v1.0.0-rc.2"`. TS bumped to 1.0.0-rc.2 (Python to follow, Wren).

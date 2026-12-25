@@ -181,7 +181,7 @@
         "toolPrefix": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_]{0,32}$",
-          "description": "For harnesses that register MCP tools under plain names (Pi), the prefix to use, e.g. relay_. Ignored where the harness namespaces tools itself."
+          "description": "For a harness that registers MCP tools under plain names, the prefix to use, e.g. relay_. Ignored where the harness namespaces tools itself, as every current one does."
         },
         "required": {
           "type": "boolean",
@@ -227,7 +227,7 @@
         "toolPrefix": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_]{0,32}$",
-          "description": "For harnesses that register MCP tools under plain names (Pi), the prefix to use, e.g. relay_. Ignored where the harness namespaces tools itself."
+          "description": "For a harness that registers MCP tools under plain names, the prefix to use, e.g. relay_. Ignored where the harness namespaces tools itself, as every current one does."
         },
         "required": {
           "type": "boolean",
