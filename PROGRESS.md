@@ -174,3 +174,9 @@ for the last main-conversation assistant entry's `message.model` (skipping sidec
 `<synthetic>`), emitting `model.changed` on a change. Asked for by Wren. Running sessions get it
 on their next launch: the hook handling lives in the wrapper process.
 
+
+### 2026-12-25 — Claude Code wake names ToolSearch (rc.8)
+
+A resumed Claude session woken on its first turn answered that it had no `receive_message` tool:
+Claude Code defers MCP tools and had not yet announced it. The wake message now says how to load
+it (`ToolSearch`, `select:<tool>`). Running sessions get it on their next launch.

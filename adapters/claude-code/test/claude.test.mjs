@@ -96,6 +96,7 @@ test("wake delivery: waits for a listener, wakes once, acknowledges only the exa
     await settle();
     assert.equal(woke.exit, 2);
     assert.match(woke.stderr, new RegExp(`${TOOL} with id ${receipt.deliveryId}`));
+    assert.ok(woke.stderr.includes(`ToolSearch, query "select:${TOOL}"`), "says how to load the deferred tool");
     assert.equal(r.runtime.conversationId, "A", "a delivered first turn confirms the conversation");
     assert.equal(r.session.content(receipt.deliveryId), "Please review");
     assert.equal(r.session.content("other"), null);
