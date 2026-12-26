@@ -1,7 +1,5 @@
 # Claude Code adapter
 
-Ported from Switchboard's `claude_delivery.py`, `claude-attention.mjs` and its hook wiring.
-
 | Part | File |
 | --- | --- |
 | Control entry | `adapter` |
@@ -74,7 +72,7 @@ working unchanged: their plugin hooks see the caller's record and stay out of th
 
 ## Requirements and limits
 
-- Claude Code 2.1.0 or later. Checked on 2.1.357.
+- Claude Code 2.1.0 or later. Checked on 2.1.358.
 - Hooks need **workspace trust** for the session's directory.
 - `mcp`: http and stdio servers. `{"env": NAME}` header and env values are written as `${NAME}`,
   which Claude Code expands itself, so secrets never land in files. `managed` mode adds
@@ -84,8 +82,7 @@ working unchanged: their plugin hooks see the caller's record and stay out of th
 - `model`: from the SessionStart hook, then at each Stop from the transcript's last main assistant
   entry (subagent and `<synthetic>` entries are skipped). Claude Code has no hook for `/model`, so
   a switch shows up once the new model has answered a turn.
-- Not yet: title detection, and a self-hosted binding for `claude` started outside a launch plan
-  (a plugin).
+- Not yet: title detection.
 - `injectContext`: slots go into the model's context as hook `additionalContext`: `everyTurn` and
   `nextTurn` at SessionStart (also after compaction) and UserPromptSubmit, `nextAction` after the
   main conversation's next tool call (PostToolUse) or turn, whichever comes first. Subagents' tool

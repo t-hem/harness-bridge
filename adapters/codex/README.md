@@ -24,5 +24,8 @@ at once. Such a thread cannot be resumed until it holds a turn.
 The TUI's composer is invisible over the protocol, so a delivery does not wait for an operator's
 unsent draft; the draft stays in the composer while the delivered turn runs.
 
-The delivery check runs the installed codex in a private tmux server against a local stand-in
+MCP servers and shell commands are started by the app-server, which is not a child of the TUI. They
+do not inherit `HARNESS_BRIDGE_SOCKET`, and `whoami` answers them `forbidden`.
+
+Needs Codex 0.174.0 or later. Checked on 0.180.0. The delivery check runs the installed codex in a private tmux server against a local stand-in
 for the Responses API (`fakeOpenAI` in `harness-bridge/checkkit`), with an isolated `CODEX_HOME`.

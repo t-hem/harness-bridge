@@ -184,7 +184,7 @@ export interface DeliverArgs {
      */
     content: string;
     /**
-     * Same key and content returns the existing receipt. Same key with different content or mode gets conflict.
+     * Same key and content returns the existing receipt. Same key with different content, mode or interrupt gets conflict.
      */
     idempotencyKey: string;
     /**
@@ -257,7 +257,7 @@ export interface Receipt {
 export interface McpHttpServer {
     name: string;
     /**
-     * For harnesses that register MCP tools under plain names (Pi), the prefix to use, e.g. relay_. Ignored where the harness namespaces tools itself.
+     * For a harness that registers MCP tools under plain names, the prefix to use, e.g. relay_. Ignored where the harness namespaces tools itself, as every current one does.
      */
     toolPrefix?: string;
     /**
@@ -276,7 +276,7 @@ export interface McpHttpServer {
 export interface McpStdioServer {
     name: string;
     /**
-     * For harnesses that register MCP tools under plain names (Pi), the prefix to use, e.g. relay_. Ignored where the harness namespaces tools itself.
+     * For a harness that registers MCP tools under plain names, the prefix to use, e.g. relay_. Ignored where the harness namespaces tools itself, as every current one does.
      */
     toolPrefix?: string;
     /**

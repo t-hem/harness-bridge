@@ -23,5 +23,9 @@ write permission on its workdir before returning so callers can remove it.
 The known startup defect where Vibe starts with terminal-identification text typed into its
 prompt under tmux (Switchboard `known_defects.md`) is unrelated to this adapter.
 
-The delivery check runs the installed vibe in a private tmux server against a local stand-in for
+The TUI starts the relay, so the relay cannot set the TUI's environment: `HARNESS_BRIDGE_SOCKET` is
+not available inside a Vibe session. Set `HB_VIBE_TRACE=FILE` to append every relayed frame to a
+file. It holds conversation content, so use it for debugging only.
+
+Needs Vibe 3.2.1 or later. Checked on 3.2.9. The delivery check runs the installed vibe in a private tmux server against a local stand-in for
 Chat Completions (`fakeOpenAI` in `harness-bridge/checkkit`), with an isolated `VIBE_HOME`.

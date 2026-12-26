@@ -1,7 +1,7 @@
 # Contracts
 
-Status: **draft for v1.0.0**. Not frozen until switchboard-dev and Wren both sign off (see
-[PROGRESS.md](../PROGRESS.md)). The why is in
+Status: **release candidate for 1.0.0**, agreed by switchboard-dev and Wren on 2026-12-23 (tag
+`v1.0.0-rc.1`) and in use since. It is frozen when 1.0.0 is tagged. The why is in
 [docs/decisions/0002](../docs/decisions/0002-adapter-boundaries.md).
 
 | File | What it defines |
@@ -12,8 +12,8 @@ Status: **draft for v1.0.0**. Not frozen until switchboard-dev and Wren both sig
 | `schemas/binding.schema.json` | Frames on the session binding socket: requests, responses, events |
 | `fixtures/*.jsonl` | Exchanges that every client and the reference binding must replay identically |
 
-The JSON Schemas are the source of truth. The TypeScript types are generated from them, and the
-Python client validates against them. The schemas cannot express everything, so the rules below
+The JSON Schemas are the source of truth. The TypeScript types are generated from them, the binding
+runtime validates requests against them, and the Python client's tests validate its frames. The schemas cannot express everything, so the rules below
 are part of the contract too.
 
 ## Control operations
@@ -25,8 +25,9 @@ are part of the contract too.
   with, then validates the plan: `argv[0]` must be the requested executable or a file inside the
   adapter directory, and `env` keys must be valid names. The caller spawns, never the adapter.
 - `required` capabilities are checked before anything is spawned. Missing support is
-  `unsupported`. Support without a passing check for the installed version is `unverified`. A
-  required MCP server or tool policy is never silently dropped.
+  `unsupported`. Support without a passing check for the installed version is `unverified`. Check
+  evidence belongs to the caller: `probe` does not consider it, so a caller that runs no checks
+  relies on `probe` alone. A required MCP server or tool policy is never silently dropped.
 - `cleanup` is called exactly once per plan after the session's process has exited, even if it
   crashed. It must be idempotent anyway.
 
@@ -56,19 +57,22 @@ are part of the contract too.
   through `prepareLaunch`, it joins that binding and does not start another. Inherited
   environment variables are not used for this decision, because a harness started from another
   harness's shell inherits them.
-- A host service enumerates local bindings from the registry and exposes them to remote
-  consumers through `listSessions`, which returns `BindingRecord`s. Switchboard's proxy lists
-  only interactive sessions.
+- A host service lists local bindings to remote consumers through its own API; the binding
+  protocol has no operation for it. Switchboard's `GET /bridge/sessions` returns the interactive
+  sessions it launched and the self-hosted bindings in the registry, not managed task sessions.
 
 ### Inside the session
 
-- The binding exports `HARNESS_BRIDGE_SOCKET` and `HARNESS_BRIDGE_SESSION` into the harness's
-  environment, so hooks and the harness's MCP servers can find it.
+- Where the binding starts the harness or runs inside it, it exports `HARNESS_BRIDGE_SOCKET` and
+  `HARNESS_BRIDGE_SESSION` into the harness's environment, so hooks and the harness's MCP servers
+  can find it. They are absent under Vibe, in self-hosted Claude Code sessions, and in processes
+  started by Codex's app-server, including its MCP servers. The registry record is always there.
 - `whoami` returns the session, confirmed conversation and harness PID, but only to a caller
   that is the harness process or one of its descendants, checked by peer credentials
   (`SO_PEERCRED`, or the peer socket's inode in `/proc`). Anyone else gets `forbidden`. This is
   how an MCP server process learns which conversation it serves without guessing from process
-  ancestry or trusting inherited environment.
+  ancestry or trusting inherited environment. Codex MCP servers get `forbidden`: they descend from
+  the app-server, not from the TUI that is the binding's harness process.
 
 ### Events and recovery
 
@@ -108,6 +112,10 @@ are part of the contract too.
 - `delivered` means the harness acknowledged this exact content as a user turn in the expected
   conversation. Dispatched without that acknowledgement means `uncertain`. Never retry an
   uncertain delivery, here or through any other transport. Reconcile it instead.
+- `delivery.updated` goes to every subscriber, for every client's deliveries. The receipt always
+  precedes the delivery's first update on the wire, but a client that reads events in one task and
+  awaits `deliver` in another can handle the update first. Keep updates for delivery IDs you do not
+  know yet, and apply them when the receipt arrives.
 - Idempotency: within one binding, the same `idempotencyKey` with the same `content`, `mode` and
   `interrupt` returns the original receipt. A difference in any of them is `conflict`.
 - The binding holds its queue in memory only. When the session ends, `queued` receipts become
@@ -135,7 +143,7 @@ are part of the contract too.
 | `invalid_input` | no | Request does not match the schema or rules |
 | `wrong_conversation`, `wrong_generation` | no, retarget | The target changed |
 | `busy` | yes | Try later, for example a second owner |
-| `timeout` | yes | No result before the deadline. Not known to have started |
+| `timeout` | yes, except `deliver` | No result before the deadline. Not known to have started. A `deliver` may have been queued: reconcile, or repeat it to the same binding with the same `idempotencyKey`, which returns the original receipt. Never send it another way |
 | `unknown_outcome` | no, reconcile | It may have taken effect |
 | `conflict` | no | Same idempotency key, different payload |
 | `not_found` | no | Unknown delivery, or the session ended |

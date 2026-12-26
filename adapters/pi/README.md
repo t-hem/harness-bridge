@@ -8,6 +8,7 @@ launch plan is `pi -e extension/index.mjs …` plus one private environment vari
 | Control ops (probe, prepareLaunch, prepareResume, cleanup) | `adapter` |
 | Extension entry: chooses launched or self-hosted, starts the runtime, registers MCP servers | `extension/index.mjs` |
 | Event mapping (pure, tested with a fake `pi`) | `extension/session.mjs` |
+| Pasted images: `[Image #1]` in the prompt, the image attached on sending | `extension/images.mjs` |
 | Global install for sessions nobody launched (`selfHost`) | `extension/install.mjs` |
 | Delivery check: real `pi`, isolated agent dir, fake Messages API, private tmux | `checks/delivery` |
 
@@ -38,6 +39,9 @@ launch plan is `pi -e extension/index.mjs …` plus one private environment vari
 - **Turns.** `agent_start` starts a turn, with origin `delivery` when our custom message started
   the run. It ends at `agent_settled` (not `agent_end`, which retries and queued follow-ups can
   continue). A settled run whose last assistant message stopped with `error` is `turn.failed`.
+- **Pasted images.** A paste that is only the absolute path of an image file (how Switchboard
+  pastes a screenshot) shows as `[Image #1]`, and the prompt's `input` event attaches the image.
+  Pi alone leaves the path as text.
 - **Attention.** Question tools (`ask_user`, `ask_question`, `AskUserQuestion`, `question`)
   while they execute, plus extension UI prompts (`confirm` counts as approval, anything else as
   a question).
@@ -52,8 +56,9 @@ launch plan is `pi -e extension/index.mjs …` plus one private environment vari
   precedence: that is Pi's rule. With `--no-extensions` in `extraArgs`, the plan adds
   `-e builtin:mcp`, because that flag also removes Pi's built-in MCP support.
 - **Flags.** `--model`, `--append-system-prompt`, `--tools` (toolPolicy: built-ins by Pi's
-  names, `server.tool` → Pi's `mcp__server__tool` name, with `-` and other non-identifier characters as `_`), `--session <id>` to resume, the prompt as the last
-  positional argument (refused if it starts with `-`). `extraArgs` may not manage the session or
+  names, `server.tool` → Pi's `mcp__server__tool` name, with `-` and other non-identifier
+  characters as `_`), `--session <id>` to resume, the prompt as the last positional argument
+  (refused if it starts with `-`). `extraArgs` may not manage the session or
   the output mode.
 - **Session end.** `session_shutdown` with reason `quit` ends the binding (`exit`, no exit code:
   the caller that spawned the process has the real one).
@@ -67,8 +72,9 @@ node adapters/pi/extension/install.mjs --remove
 
 The loader holds an absolute path to this adapter, so re-run it after moving the Bridge.
 
-## Limits
+## Requirements and limits
 
+- Pi 1.11.0 or later. Checked on 1.11.0.
 - Exit codes and signals are not visible from inside Pi.
 - `managed` mode cannot hide the user's own `mcp.json` servers; use `toolPolicy` to restrict tools.
 - Not `observeInput`: Pi reports UI prompts itself, so keystrokes are not needed.

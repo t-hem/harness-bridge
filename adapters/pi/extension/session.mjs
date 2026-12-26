@@ -5,6 +5,8 @@
 // old one, session_start for the new one), but the harness process and its binding live on. The
 // PiSession is therefore per process; each extension instance attaches its `pi` to it.
 
+import { PastedImages } from "./images.mjs";
+
 export const MESSAGE_TYPE = "harness-bridge";
 const CONTEXT_TYPE = "harness-bridge-context";
 // Question tools that wait in the TUI for the operator's answer (pi-ask-user and alike).
@@ -20,6 +22,8 @@ export class PiSession {
   #starting = null;  // the delivery whose custom message starts or steers the next run
   #failure = null;
   #lastAborted = false;
+  #images = new PastedImages();
+  #unlisten = null;
 
   constructor(runtime) { this.#rt = runtime; }
 
@@ -35,6 +39,7 @@ export class PiSession {
     on("ui_prompt_end", () => { this.#prompts = Math.max(0, this.#prompts - 1); if (!this.#prompts) { this.#rt.attentionResolved("ui"); this.#rt.retryDeferred(); } });
     on("tool_execution_start", (e) => { if (ASKING.has(e.toolName)) this.#rt.attentionRequested("tool:" + e.toolCallId, "question"); });
     on("tool_execution_end", (e) => this.#rt.attentionResolved("tool:" + e.toolCallId));
+    on("input", (e) => (e.source === "interactive" ? this.#images.prompt(e) : undefined));
     on("before_agent_start", (e) => this.#beforeAgentStart(e));
     on("agent_start", () => this.#agentStart());
     on("agent_end", (e) => this.#agentEnd(e));
@@ -76,6 +81,8 @@ export class PiSession {
   #sessionStart(e, ctx) {
     this.#ctx = ctx;
     this.#prompts = 0;
+    this.#unlisten?.();
+    this.#unlisten = safe(() => ctx.ui.onTerminalInput((data) => this.#images.input(data))) ?? null;
     const id = sessionId(ctx);
     const reason = REASONS[e.reason];
     if (id && reason) {
@@ -94,6 +101,8 @@ export class PiSession {
 
   async #shutdown(e) {
     this.#ctx = null;
+    safe(() => this.#unlisten?.());
+    this.#unlisten = null;
     this.#rt.attentionResolved();
     if (e.reason === "quit") await this.#rt.end("exit");
     else this.#rt.setReady(false);

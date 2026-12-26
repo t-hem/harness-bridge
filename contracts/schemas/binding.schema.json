@@ -415,7 +415,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 200,
-          "description": "Same key and content returns the existing receipt. Same key with different content or mode gets conflict."
+          "description": "Same key and content returns the existing receipt. Same key with different content, mode or interrupt gets conflict."
         },
         "mode": {
           "enum": [

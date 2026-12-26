@@ -1,5 +1,5 @@
-// Building blocks for adapter checks: a local stand-in for the Anthropic Messages API (which
-// several harnesses can be pointed at), a private tmux server, and the deliver-and-verify loop.
+// Building blocks for adapter checks: local stand-ins for the Anthropic Messages API and the
+// OpenAI APIs, a private tmux server, and the deliver-and-verify loop.
 // Checks must not use the network, real credentials or the operator's harness configuration.
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -96,7 +96,6 @@ export function privateTmux(workdir) {
         },
     };
 }
-/** Wait until something answers connect(), e.g. a binding socket. */
 /**
  * Answers OpenAI-style requests with "ok": the Responses API (Codex) and Chat Completions
  * (Mistral Vibe and other OpenAI-compatible clients), streamed or not. Model listings get one
@@ -161,6 +160,7 @@ export function fakeOpenAI() {
     });
     return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ server, seen, origin: `http://127.0.0.1:${server.address().port}` })));
 }
+/** Wait until something answers connect(), e.g. a binding socket. */
 export async function waitFor(connect, deadline, intervalMs = 200) {
     while (Date.now() < deadline) {
         try {
