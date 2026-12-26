@@ -8,6 +8,7 @@ launch plan is `pi -e extension/index.mjs …` plus one private environment vari
 | Control ops (probe, prepareLaunch, prepareResume, cleanup) | `adapter` |
 | Extension entry: chooses launched or self-hosted, starts the runtime, registers MCP servers | `extension/index.mjs` |
 | Event mapping (pure, tested with a fake `pi`) | `extension/session.mjs` |
+| Pasted images: `[Image #1]` in the prompt, the image attached on sending | `extension/images.mjs` |
 | Global install for sessions nobody launched (`selfHost`) | `extension/install.mjs` |
 | Delivery check: real `pi`, isolated agent dir, fake Messages API, private tmux | `checks/delivery` |
 
@@ -38,6 +39,9 @@ launch plan is `pi -e extension/index.mjs …` plus one private environment vari
 - **Turns.** `agent_start` starts a turn, with origin `delivery` when our custom message started
   the run. It ends at `agent_settled` (not `agent_end`, which retries and queued follow-ups can
   continue). A settled run whose last assistant message stopped with `error` is `turn.failed`.
+- **Pasted images.** A paste that is only the absolute path of an image file (how Switchboard
+  pastes a screenshot) shows as `[Image #1]`, and the prompt's `input` event attaches the image.
+  Pi alone leaves the path as text.
 - **Attention.** Question tools (`ask_user`, `ask_question`, `AskUserQuestion`, `question`)
   while they execute, plus extension UI prompts (`confirm` counts as approval, anything else as
   a question).

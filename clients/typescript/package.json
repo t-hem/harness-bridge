@@ -1,6 +1,6 @@
 {
   "name": "harness-bridge",
-  "version": "1.0.0-rc.8",
+  "version": "1.0.0-rc.9",
   "description": "TypeScript client and adapter runtime for Harness Bridge",
   "license": "MIT",
   "type": "module",

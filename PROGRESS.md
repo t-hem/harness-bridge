@@ -4,7 +4,7 @@ Kept current at every step so work can resume after an interruption.
 
 ## Where things stand (2026-12-25)
 
-- npm package 1.0.0-rc.8 (`dist/v1.0.0-rc.8`). All four harness adapters are done. Switchboard
+- npm package 1.0.0-rc.9 (`dist/v1.0.0-rc.9`). All four harness adapters are done. Switchboard
   launches its agent sessions through them on all three hosts, and Relay subscribes through the
   Python client.
 - **1.0.0** is tagged when Tom says so. He asked to wait until Relay's changes were finished, in case

@@ -33,7 +33,7 @@ example of an adapter.
 TypeScript, from a built release on the `dist` branch (Node 22 or later):
 
 ```sh
-npm install "harness-bridge@github:t-hem/harness-bridge#dist/v1.0.0-rc.8"
+npm install "harness-bridge@github:t-hem/harness-bridge#dist/v1.0.0-rc.9"
 ```
 
 | Import | For |

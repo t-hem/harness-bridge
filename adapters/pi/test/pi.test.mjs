@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,6 +11,7 @@ import { BindingRuntime } from "harness-bridge/binding";
 import { discoverAdapters, prepare, runCheck } from "harness-bridge/host";
 import { BindingClient } from "harness-bridge";
 import { PiSession, MESSAGE_TYPE } from "../extension/session.mjs";
+import { PastedImages } from "../extension/images.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const adapter = () => discoverAdapters([path.resolve(here, "../..")]).byId("pi");
@@ -55,6 +56,27 @@ async function rig() {
   const done = async () => { client.close(); await runtime.end("exit", 0); rmSync(dir, { recursive: true, force: true }); };
   return { runtime, session, client, events, types, done, ...f };
 }
+
+test("a pasted image path becomes a marker, and the image goes with the prompt that names it", () => {
+  const dir = tmp();
+  try {
+    const png = Buffer.from("89504e470d0a1a0a00000000", "hex");
+    const [one, two, fake] = ["one.png", "two shots.png", "fake.png"].map((n) => path.join(dir, n));
+    writeFileSync(one, png); writeFileSync(two, png); writeFileSync(fake, "text");
+    const images = new PastedImages();
+    const paste = (s) => images.input(`\x1b[200~${s}\x1b[201~`)?.data;
+    for (const other of ["hello", fake, path.join(dir, "missing.png"), `see ${one}`, `${one}\n${two}`]) assert.equal(paste(other), undefined, other);
+    assert.equal(images.input(one), undefined, "typed, not pasted");
+    assert.equal(paste(one), "\x1b[200~[Image #1]\x1b[201~");
+    assert.equal(paste(`'${two}' `), "\x1b[200~[Image #2]\x1b[201~");
+    const image = { type: "image", data: png.toString("base64"), mimeType: "image/png" };
+    assert.deepEqual(images.prompt({ text: "[Image #2] and [Image #2]" }), { action: "transform", text: "[Image #2] and [Image #2]", images: [image] });
+    assert.deepEqual(images.prompt({ text: "[Image #1]", images: ["earlier"] }).images, ["earlier", image]);
+    assert.equal(images.prompt({ text: "no image, or [Image #9]" }), undefined);
+    rmSync(one);
+    assert.deepEqual(images.prompt({ text: "look: [Image #1]" }), { action: "transform", text: `look: ${one}`, images: [] });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
 
 test("a new empty session becomes a conversation at its first prompt; resume is immediate", async () => {
   const r = await rig();
