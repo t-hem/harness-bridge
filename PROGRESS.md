@@ -2,9 +2,9 @@
 
 Kept current at every step so work can resume after an interruption.
 
-## Where things stand (2026-12-25)
+## Where things stand (2026-12-26)
 
-- npm package 1.0.0-rc.9 (`dist/v1.0.0-rc.9`). All four harness adapters are done. Switchboard
+- npm package 1.0.0-rc.10 (`dist/v1.0.0-rc.10`). All four harness adapters are done. Switchboard
   launches its agent sessions through them on all three hosts, and Relay subscribes through the
   Python client.
 - **1.0.0** is tagged when Tom says so. He asked to wait until Relay's changes were finished, in case
@@ -205,3 +205,11 @@ on their next launch: the hook handling lives in the wrapper process.
 A resumed Claude session woken on its first turn answered that it had no `receive_message` tool:
 Claude Code defers MCP tools and had not yet announced it. The wake message now says how to load
 it (`ToolSearch`, `select:<tool>`). Running sessions get it on their next launch.
+
+### 2026-12-26 — whoami on busy machines (rc.10)
+
+`whoami` was refused every time on tom-ai-machine and tom-llm-machine: `ss -xpH` prints 2 to 3.5 MB
+there, past `execFileSync`'s 1 MB default. The limit is now 64 MB, and a refusal gives the reason the
+caller could not be verified. The test had accepted any refusal as "ss is not installed"; it now
+accepts that only when `ss` is missing, and also runs against an oversized table. Found by Wren.
+Running sessions get it on their next launch.

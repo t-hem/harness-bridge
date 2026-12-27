@@ -1,10 +1,10 @@
 // BindingRuntime driven through BindingClient: the behaviours the fixtures describe, end to end.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { BindingRuntime, type Dispatch } from "../src/binding/runtime.js";
 import { listRecords, findBindingForHarness } from "../src/binding/registry.js";
 import { BindingClient, BridgeRequestError } from "../src/client.js";
@@ -217,6 +217,27 @@ test("session end fails queued deliveries, reports activity, removes record and 
   rmSync(h.dir, { recursive: true, force: true });
 });
 
+const ssPath = spawnSync("sh", ["-c", "command -v ss"], { encoding: "utf8" }).stdout.trim();
+
+test("whoami answers when the socket table is larger than Node's default output limit", { skip: !ssPath && "ss is not installed" }, async () => {
+  const bin = mkdtempSync(path.join(os.tmpdir(), "hb-ss-"));
+  writeFileSync(path.join(bin, "ss"), `#!/bin/sh\nhead -c 3000000 /dev/zero | tr '\\0' '\\n'\nexec ${ssPath} "$@"\n`, { mode: 0o755 });
+  const before = process.env.PATH;
+  const h = await setup();
+  try {
+    process.env.PATH = `${bin}:${before}`;
+    const c = await connect(h);
+    assert.equal((await c.whoami()).harnessPid, process.pid);
+    writeFileSync(path.join(bin, "ss"), "#!/bin/sh\nexit 3\n");
+    await assert.rejects(c.whoami(), (e: unknown) => code("forbidden")(e) && /ss failed: exit status 3/.test((e as Error).message));
+    c.close();
+  } finally {
+    process.env.PATH = before;
+    await h.runtime.end("exit", 0);
+    for (const d of [bin, h.dir]) rmSync(d, { recursive: true, force: true });
+  }
+});
+
 test("whoami answers a process inside the harness tree and refuses others", async () => {
   // harnessPid is this test process, so a child we spawn is a descendant.
   const h = await setup();
@@ -231,8 +252,9 @@ test("whoami answers a process inside the harness tree and refuses others", asyn
       let s = ""; p.stdout.on("data", (d) => (s += d)); p.on("close", () => resolve(s.trim()));
     });
     const answer = JSON.parse(out) as { session?: { id: string }; harnessPid?: number; code?: string };
-    if (answer.code === "forbidden") {
-      // ss unavailable in this environment: the check must fail closed, never open.
+    if (!ssPath) {
+      assert.equal(answer.code, "forbidden");
+      // Without ss the check must fail closed, never open.
       console.log("whoami peer check unavailable here; verified it fails closed");
     } else {
       assert.equal(answer.session?.id, "s4");

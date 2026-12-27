@@ -18,23 +18,30 @@ function socketFd(sock: net.Socket): number | null {
   return typeof handle?.fd === "number" && handle.fd >= 0 ? handle.fd : null;
 }
 
-/** PIDs holding the other end of this connection, or null if it cannot be determined. */
-export function peerPids(sock: net.Socket): number[] | null {
+/** Every Unix socket on the machine is listed: megabytes on a busy host, past Node's 1 MB default. */
+const MAX_TABLE_BYTES = 64 * 1024 * 1024;
+
+/** PIDs holding the other end of this connection. Throws with the reason if they cannot be determined. */
+export function peerPids(sock: net.Socket): number[] {
   const fd = socketFd(sock);
   const local = fd === null ? null : inodeOfFd(fd);
-  if (local === null) return null;
+  if (local === null) throw new Error("this connection has no readable socket inode");
   let table: string;
-  try { table = execFileSync("ss", ["-xpH"], { encoding: "utf8", timeout: 3000, stdio: ["ignore", "pipe", "ignore"] }); }
-  catch { return null; }
+  try { table = execFileSync("ss", ["-xpH"], { encoding: "utf8", timeout: 3000, maxBuffer: MAX_TABLE_BYTES, stdio: ["ignore", "pipe", "ignore"] }); }
+  catch (e) {
+    const { code, status } = e as { code?: string; status?: number | null };
+    throw new Error(`ss failed: ${code ?? `exit status ${status ?? "unknown"}`}`);
+  }
   // Columns: Netid State Recv-Q Send-Q Local-Address Local-Inode Peer-Address Peer-Inode [Process]
   const rows = table.split("\n").map((l) => l.trim().split(/\s+/)).filter((c) => c.length >= 8);
   const ours = rows.find((c) => Number(c[5]) === local);
-  if (!ours) return null;
+  if (!ours) throw new Error("ss does not list this connection");
   const peer = Number(ours[7]);
   const theirs = rows.find((c) => Number(c[5]) === peer);
-  if (!theirs) return null;
+  if (!theirs) throw new Error("ss does not list the caller's end of this connection");
   const pids = [...theirs.slice(8).join(" ").matchAll(/pid=(\d+)/g)].map((m) => Number(m[1]));
-  return pids.length ? [...new Set(pids)] : null;
+  if (!pids.length) throw new Error("ss does not show which process holds the caller's socket");
+  return [...new Set(pids)];
 }
 
 function parentOf(pid: number): number | null {
