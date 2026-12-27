@@ -11,7 +11,7 @@ import { LineSplitter, encodeFrame, isObject } from "../framing.js";
 import { check } from "../validate.js";
 import { MAX_SOCKET_PATH, ensureRegistryDir, registryDir, removeRecord, shortSocketDir, writeRecord } from "./registry.js";
 import { descendsFrom, peerPids } from "./peer.js";
-export const BRIDGE_VERSION = "1.0.0-rc.9";
+export const BRIDGE_VERSION = "1.0.0-rc.10";
 const BRIDGE_MAJOR = 1;
 const BUFFER_MIN_EVENTS = 1000;
 const BUFFER_MIN_MS = 10 * 60_000;
@@ -422,9 +422,13 @@ export class BindingRuntime {
                 return { accepted: true };
             }
             case "whoami": {
-                const pids = peerPids(c.sock);
-                if (pids === null)
-                    throw err("forbidden", "The caller's process could not be verified");
+                let pids;
+                try {
+                    pids = peerPids(c.sock);
+                }
+                catch (e) {
+                    throw err("forbidden", `The caller's process could not be verified: ${e.message}`);
+                }
                 if (!pids.some((p) => descendsFrom(p, this.#opts.harnessPid)))
                     throw err("forbidden", "The caller is not a process of this harness session");
                 return { session: this.session, conversationId: this.#conversationId, harnessPid: this.#opts.harnessPid };
