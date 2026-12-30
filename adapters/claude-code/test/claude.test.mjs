@@ -366,6 +366,42 @@ test("a limit error the transcript shows late still holds; an ordinary 429 holds
   } finally { await r.done(); rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("a second refusal keeps the hold, and a prompt sent before the reset time was known still counts as refused", async () => {
+  const r = await rig([], { limitMarginMs: 100 });
+  const dir = tmp();
+  const transcript = path.join(dir, "t.jsonl");
+  const hit = () => r.session.event({ hook_event_name: "StopFailure", session_id: "A", error: "rate_limit", transcript_path: transcript });
+  const prompt = () => r.session.event({ hook_event_name: "UserPromptSubmit", session_id: "A" });
+  let woke = null;
+  try {
+    r.session.event({ hook_event_name: "SessionStart", session_id: "A", source: "startup" });
+    prompt();
+    writeFileSync(transcript, limitEntry(Math.ceil(Date.now() / 1000) + 3600));
+    hit();
+    r.session.listen((x) => { woke = x; }, () => {});
+    const { deliveryId } = await r.client.deliver({ content: "Later", idempotencyKey: "k1" });
+    prompt();
+    writeFileSync(transcript, "");
+    hit();
+    await settle();
+    assert.equal(woke, null, "the second refusal released nothing");
+    assert.equal((await r.client.deliveryStatus(deliveryId)).state, "queued");
+    // Refused without a hook while the transcript doesn't show the error yet.
+    prompt();
+    const resetsAt = Math.ceil(Date.now() / 1000) + 1;
+    writeFileSync(transcript, limitEntry(resetsAt));
+    await settle(resetsAt * 1000 + 800 - Date.now());
+    assert.equal(woke?.exit, 2, "delivered after the reset");
+    // After an ordinary 429, a turn that is still running stays busy.
+    r.session.event({ hook_event_name: "Stop", session_id: "A" });
+    writeFileSync(transcript, "");
+    hit();
+    prompt();
+    await settle(3000);
+    assert.equal((await r.client.snapshot()).turn, "busy");
+  } finally { await r.done(); rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("limitReset looks only at the last main assistant entry", () => {
   const dir = tmp();
   try {

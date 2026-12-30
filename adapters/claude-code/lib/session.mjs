@@ -22,7 +22,7 @@ export class ClaudeSession {
   #manualCompact = false;
   #pending = null;       // { id, reason } startup/clear session not yet confirmed by a turn
   #inFlight = null;      // { id, content, digest }
-  /** The account is at its usage limit: { until (ms, 0 while unknown), refused, timer }. */
+  /** The account is at its usage limit: { until (ms, 0 while unknown), promptedAt (ms or null), timer }. */
   #limit = null;
 
   #tool;
@@ -39,8 +39,9 @@ export class ClaudeSession {
    * would never be seen to end.
    */
   #holdForLimit(transcriptPath) {
-    this.#liftLimit();
-    const limit = { until: 0, refused: false, timer: null };
+    // Replaces an earlier hold directly: lifting that one first would dispatch into the limit.
+    clearTimeout(this.#limit?.timer);
+    const limit = { until: 0, promptedAt: null, timer: null };
     this.#limit = limit;
     this.#rt.setReady(false);
     let looks = 0;
@@ -65,14 +66,14 @@ export class ClaudeSession {
     if (!limit) return;
     clearTimeout(limit.timer);
     this.#limit = null;
-    // A turn started under the limit was refused without a hook, so it ended long ago.
-    if (limit.refused) this.#rt.setIdle();
+    // A turn started before the reset was refused without a hook, so it ended long ago.
+    if (limit.promptedAt !== null && limit.promptedAt < limit.until) this.#rt.setIdle();
     this.#updateReady();
   }
 
   /** A turn got an answer, so the limit no longer applies (e.g. another account logged in). */
   #turnWorks() {
-    if (this.#limit) this.#limit.refused = false;
+    if (this.#limit) this.#limit.promptedAt = null;
     this.#liftLimit();
   }
 
@@ -160,7 +161,7 @@ export class ClaudeSession {
       case "UserPromptSubmit":
         if (agent) break;
         this.#rt.attentionResolved("main");
-        if (this.#limit) this.#limit.refused = Date.now() < this.#limit.until;
+        if (this.#limit) this.#limit.promptedAt = Date.now();
         if (this.#confirm()) {
           // The prompt that makes a new session a conversation: give an attached subscriber a
           // bounded chance (awaitContext) to react to conversation.changed in this same reply.
