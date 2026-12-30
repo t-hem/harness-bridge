@@ -70,13 +70,19 @@ npm install && npm test                 # builds, then the TypeScript client and
 (cd clients/python && uv run pytest)    # the Python client
 ```
 
-These need no harness and no network. Each adapter's `checks/` run the installed harness against a
-local stand-in model: JSON `{"executable", "workdir", "timeoutMs"}` on stdin, `workdir` an empty
-directory. Run them after a harness update.
+Installing the packages needs the network, the tests don't. `npm test` also runs each adapter's
+`checks/` against the real harness, with a local stand-in model and no login. The check for a harness
+that isn't on `PATH` is skipped, so read the skip count before calling an adapter change tested. Run the
+tests after a harness update too. A check can also be run alone: JSON
+`{"executable", "workdir", "timeoutMs"}` on stdin, `workdir` an empty directory.
 
-To release, set the version in `clients/typescript/package.json`, `package-lock.json` and
-`BRIDGE_VERSION` (`clients/typescript/src/binding/runtime.ts`), commit, and run
-`scripts/release-dist.sh --push`.
+Changes reach `master` through a pull request, never a direct push. The commit message of an adapter
+change says which harness versions its checks ran against. A change to `contracts/` needs the agreement
+of both [owners](PROGRESS.md#owners-agreed-with-tom-2026-12-29).
+
+To release, set the version in `clients/typescript/package.json`, `package-lock.json`, `BRIDGE_VERSION`
+(`clients/typescript/src/binding/runtime.ts`) and the install line above, and note it in `PROGRESS.md`.
+Once that is merged, run `scripts/release-dist.sh --push` on an up-to-date `master`.
 
 ## Boundaries
 

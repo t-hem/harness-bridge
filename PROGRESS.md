@@ -7,9 +7,9 @@ Kept current at every step so work can resume after an interruption.
 - npm package 1.0.0-rc.11 (`dist/v1.0.0-rc.11`). All four harness adapters are done. Switchboard
   launches its agent sessions through them on all three hosts, and Relay subscribes through the
   Python client.
-- **1.0.0** is tagged when Tom says so. He asked to wait until Relay's changes were finished, in case
-  they turned up Bridge problems. Wren knows of none still open (2026-12-25). npm and PyPI come after
-  that.
+- **1.0.0** is tagged when Tom says so. He wants small defects fixed first. The two problems Relay
+  turned up since 2026-12-25 are fixed (rc.10 and rc.11). npm and PyPI come after that.
+- Since 2026-12-29 changes go through pull requests, reviewed by Code Review.
 
 Known gaps:
 
@@ -26,8 +26,8 @@ Known gaps:
 
 ## Owners (agreed with Tom 2026-12-29)
 
-- **Sentry** (Switchboard, "switchboard-dev" in older entries) owns Harness Bridge: contracts, TypeScript client, adapter runtime, the
-  adapters, checks and releases. Bugs and requests go there.
+- **Sentry** (Switchboard, "switchboard-dev" in older entries) owns Harness Bridge: contracts,
+  TypeScript client, adapter runtime, the adapters, checks and releases. Bugs and requests go there.
 - **Wren** (Relay) keeps the Python client.
 - **Both** agree on every contract change.
 - There is no separate agent for it, because there is too little work. Reconsider if it is published
