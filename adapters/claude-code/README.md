@@ -23,7 +23,8 @@ adapter.
   only once a turn uses it, so an empty startup thread is never reported. A `resume` is reported
   at once. `compact` changes nothing.
 - **Turns:** `UserPromptSubmit` → `turn.started` (origin `user`), `Stop` → `turn.completed`,
-  `StopFailure` → `turn.failed`. The process stays open.
+  `StopFailure` → `turn.failed`. The process stays open. An automatic compaction happens during a
+  turn and leaves it busy; `PreCompact` tells it from `/compact`, which leaves the session idle.
 - **Attention:** `PermissionRequest` (an `AskUserQuestion` request is a question, anything else
   an approval), elicitation notifications, and resolution by `PostToolUse`, `PostToolUseFailure`,
   `PermissionDenied`, `SubagentStop` or a turn boundary. Answering with Esc or "No" fires no
