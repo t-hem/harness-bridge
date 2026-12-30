@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { BindingRuntime, type Dispatch } from "../src/binding/runtime.js";
-import { listRecords, findBindingForHarness } from "../src/binding/registry.js";
+import { listRecords, findBindingForHarness, registryDir } from "../src/binding/registry.js";
 import { BindingClient, BridgeRequestError } from "../src/client.js";
 import type { UnknownEvent } from "../src/events.js";
 
@@ -287,4 +287,15 @@ test("socket paths: a long self-hosted path falls back to a short private dir; a
     session: { id: "s", generation: 1 }, socketPath: path.join(long, "b.sock") });
   await assert.rejects(given.start(), /longer than 107/);
   rmSync(path.dirname(long), { recursive: true, force: true });
+});
+
+test("the registry folder without XDG_RUNTIME_DIR ignores TMPDIR, as the contract says", () => {
+  const before = process.env.TMPDIR;
+  process.env.TMPDIR = "/somewhere/else";
+  try {
+    assert.equal(registryDir({ TMPDIR: "/somewhere/else" }), `/tmp/harness-bridge-${process.getuid?.() ?? "user"}`);
+    assert.equal(registryDir({ XDG_RUNTIME_DIR: "/run/user/1" }), "/run/user/1/harness-bridge");
+  } finally {
+    if (before === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = before;
+  }
 });
