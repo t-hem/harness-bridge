@@ -11,14 +11,14 @@ import { fileURLToPath } from "node:url";
 import { BindingRuntime } from "harness-bridge/binding";
 import { discoverAdapters, prepare, runCheck } from "harness-bridge/host";
 import { BindingClient } from "harness-bridge";
-import { ClaudeSession, TOOL, lastModel } from "../lib/session.mjs";
+import { ClaudeSession, TOOL, lastModel, limitReset } from "../lib/session.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const adapter = () => discoverAdapters([path.resolve(here, "../..")]).byId("claude-code");
 const settle = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 const tmp = () => mkdtempSync(path.join(os.tmpdir(), "hb-claude-"));
 
-async function rig(extraCaps = []) {
+async function rig(extraCaps = [], options = {}) {
   const dir = tmp();
   let session;
   const runtime = new BindingRuntime({
@@ -26,7 +26,7 @@ async function rig(extraCaps = []) {
     harnessPid: process.pid, session: { id: "s1", generation: 1 }, socketPath: path.join(dir, "b.sock"), registryDir: path.join(dir, "reg"),
     driver: { dispatch: (d) => session.dispatch(d), observeInput: (b) => session.observeInput(b) },
   });
-  session = new ClaudeSession(runtime);
+  session = new ClaudeSession(runtime, undefined, options);
   await runtime.start();
   const client = await BindingClient.connect(runtime.socketPath, { client: "t", role: "owner" });
   const events = [];
@@ -299,5 +299,82 @@ test("lastModel reads only the tail of a large transcript", () => {
     writeFileSync(transcript, filler.repeat(2000) + JSON.stringify({ type: "assistant", message: { model: "new" } }) + "\n");
     assert.equal(lastModel(transcript), "new");
     assert.equal(lastModel(undefined), null);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+/** The entry Claude Code 2.1.358 writes when the account is at its limit. */
+const limitEntry = (resetsAt) => JSON.stringify({ type: "assistant", error: "rate_limit", apiError: "usage_limit_reached",
+  quotaLimits: { status: "rejected", resetsAt, rateLimitType: "seven_day" }, message: { model: "<synthetic>", content: [{ type: "text", text: "You've hit your weekly limit" }] } }) + "\n";
+
+test("a usage limit holds deliveries until it resets, then a refused turn no longer counts as busy", async () => {
+  const r = await rig([], { limitMarginMs: 100 });
+  const dir = tmp();
+  const transcript = path.join(dir, "t.jsonl");
+  const hit = () => r.session.event({ hook_event_name: "StopFailure", session_id: "A", error: "rate_limit", transcript_path: transcript });
+  const snap = () => r.client.snapshot();
+  let woke = null;
+  const listen = () => { woke = null; r.session.listen((x) => { woke = x; }, () => {}); };
+  try {
+    r.session.event({ hook_event_name: "SessionStart", session_id: "A", source: "startup" });
+    r.session.event({ hook_event_name: "UserPromptSubmit", session_id: "A" });
+    const resetsAt = Math.ceil(Date.now() / 1000) + 1;
+    writeFileSync(transcript, limitEntry(resetsAt));
+    // The listener and the event are separate hook processes: either can arrive first.
+    listen();
+    const { deliveryId } = await r.client.deliver({ content: "Later", idempotencyKey: "k1" });
+    hit();
+    await settle();
+    assert.equal(woke, null, "not delivered into the limit");
+    assert.deepEqual([(await snap()).ready, (await snap()).turn], [false, "idle"]);
+    // A prompt that Claude Code refuses without a hook.
+    r.session.event({ hook_event_name: "UserPromptSubmit", session_id: "A" });
+    assert.equal((await snap()).turn, "busy");
+    await settle(resetsAt * 1000 + 250 - Date.now());
+    assert.equal(woke?.exit, 2, "delivered after the reset");
+    assert.match(woke.stderr, new RegExp(deliveryId));
+
+    // An answered turn ends the hold early, e.g. after logging in to another account.
+    writeFileSync(transcript, limitEntry(Math.ceil(Date.now() / 1000) + 3600));
+    hit();
+    listen();
+    assert.equal((await snap()).ready, false);
+    r.session.event({ hook_event_name: "UserPromptSubmit", session_id: "A" });
+    r.session.event({ hook_event_name: "Stop", session_id: "A" });
+    assert.deepEqual([(await snap()).ready, (await snap()).turn], [true, "idle"]);
+  } finally { await r.done(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a limit error the transcript shows late still holds; an ordinary 429 holds only briefly", async () => {
+  const r = await rig();
+  const dir = tmp();
+  const transcript = path.join(dir, "t.jsonl");
+  const hit = () => r.session.event({ hook_event_name: "StopFailure", session_id: "A", error: "rate_limit", transcript_path: transcript });
+  const ready = async () => (await r.client.snapshot()).ready;
+  try {
+    r.session.event({ hook_event_name: "SessionStart", session_id: "A", source: "startup" });
+    r.session.listen(() => {}, () => {});
+    writeFileSync(transcript, JSON.stringify({ type: "assistant", error: "rate_limit", message: { model: "<synthetic>" } }) + "\n");
+    hit();
+    assert.equal(await ready(), false);
+    await settle(3000);
+    assert.equal(await ready(), true);
+    hit();
+    await settle(200);
+    writeFileSync(transcript, limitEntry(Math.ceil(Date.now() / 1000) + 3600));
+    await settle(3000);
+    assert.equal(await ready(), false);
+  } finally { await r.done(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("limitReset looks only at the last main assistant entry", () => {
+  const dir = tmp();
+  try {
+    const transcript = path.join(dir, "t.jsonl");
+    const answer = JSON.stringify({ type: "assistant", message: { model: "m" } }) + "\n";
+    writeFileSync(transcript, answer + limitEntry(1798650000));
+    assert.equal(limitReset(transcript), 1798650000000);
+    writeFileSync(transcript, limitEntry(1798650000) + answer);
+    assert.equal(limitReset(transcript), null);
+    assert.equal(limitReset(undefined), null);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

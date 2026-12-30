@@ -2,13 +2,13 @@
 
 Kept current at every step so work can resume after an interruption.
 
-## Where things stand (2026-12-29)
+## Where things stand (2026-12-30)
 
-- npm package 1.0.0-rc.11 (`dist/v1.0.0-rc.11`). All four harness adapters are done. Switchboard
+- npm package 1.0.0-rc.12 (`dist/v1.0.0-rc.12`). All four harness adapters are done. Switchboard
   launches its agent sessions through them on all three hosts, and Relay subscribes through the
   Python client.
-- **1.0.0** is tagged when Tom says so. He wants small defects fixed first. The two problems Relay
-  turned up since 2026-12-25 are fixed (rc.10 and rc.11). npm and PyPI come after that.
+- **1.0.0** is tagged when Tom says so. He wants small defects fixed first. The problems Relay
+  turned up since 2026-12-25 are fixed (rc.10 to rc.12). npm and PyPI come after that.
 - Since 2026-12-29 changes go through pull requests, reviewed by Code Review.
 
 Known gaps:
@@ -212,6 +212,17 @@ there, past `execFileSync`'s 1 MB default. The limit is now 64 MB, and a refusal
 caller could not be verified. The test had accepted any refusal as "ss is not installed"; it now
 accepts that only when `ss` is missing, and also runs against an oversized table. Found by Wren.
 Running sessions get it on their next launch.
+
+### 2026-12-30 — a Claude Code session at its usage limit doesn't stay busy (rc.12)
+
+- Two sessions hit the account's weekly limit, and messages for them stayed queued after the reset
+  until someone typed. Claude Code refuses the first turns at a limit with a `StopFailure`, then
+  blocks later ones without any hook, so the binding waited for an end that never came.
+- The Claude adapter now holds deliveries from the first refusal until a minute after the reset
+  time in the transcript, or until a turn gets an answer. Reproduced and checked with Claude Code
+  2.1.358 against a local server that sends the limit's response headers.
+- Also in rc.12: without `XDG_RUNTIME_DIR`, the TypeScript registry folder ignores `TMPDIR`, as
+  the contract says.
 
 ### 2026-12-29 — a Claude Code compaction during a turn stays busy (rc.11)
 
