@@ -74,7 +74,7 @@ The loader holds an absolute path to this adapter, so re-run it after moving the
 
 ## Requirements and limits
 
-- Pi 1.11.0 or later. Checked on 1.11.0.
+- Pi 1.11.0 or later. Checked on 1.12.0.
 - Exit codes and signals are not visible from inside Pi.
 - `managed` mode cannot hide the user's own `mcp.json` servers; use `toolPolicy` to restrict tools.
 - Not `observeInput`: Pi reports UI prompts itself, so keystrokes are not needed.
