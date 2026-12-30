@@ -26,7 +26,7 @@ Known gaps:
 
 ## Owners (agreed with Tom 2026-12-29)
 
-- **Sentry** (Switchboard) owns Harness Bridge: contracts, TypeScript client, adapter runtime, the
+- **Sentry** (Switchboard, "switchboard-dev" in older entries) owns Harness Bridge: contracts, TypeScript client, adapter runtime, the
   adapters, checks and releases. Bugs and requests go there.
 - **Wren** (Relay) keeps the Python client.
 - **Both** agree on every contract change.
