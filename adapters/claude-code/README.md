@@ -37,6 +37,11 @@ adapter.
   after a resume can start before Claude Code has announced them).
   The content travels in the tool result. A `PostToolUse` whose returned text hashes to the
   delivered content acknowledges it. If the model skips the tool, the receipt stays `uncertain`.
+- **Usage limit:** at an account's usage limit, Claude Code refuses each turn, and after the first
+  refusals it does so without firing a hook. So a `rate_limit` `StopFailure` makes the binding not
+  ready until a minute after the reset time, which is in the transcript's error entry, or until a
+  turn gets an answer. Deliveries stay queued meanwhile. An ordinary 429 has no such entry and
+  holds them for about three seconds.
 
 ## Sessions nobody launched (plugin, `selfHost`)
 

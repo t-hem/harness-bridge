@@ -1,4 +1,5 @@
 import type { BindingRecord } from "../generated/contract.js";
+/** Without XDG_RUNTIME_DIR it is /tmp whatever TMPDIR says: every client must look in the same place. */
 export declare function registryDir(env?: NodeJS.ProcessEnv): string;
 /** Linux sun_path holds 108 bytes including the terminating NUL. */
 export declare const MAX_SOCKET_PATH = 107;
