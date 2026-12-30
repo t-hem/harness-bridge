@@ -9,6 +9,11 @@ export const TOOL = "mcp__harness_bridge__receive_message";
 export const PLUGIN_TOOL = "mcp__plugin_harness-bridge_bridge__receive_message";
 const sha = (s) => createHash("sha256").update(s).digest("hex");
 const ASK_TOOLS = new Set(["AskUserQuestion"]);
+/** How long after an account limit's reset time deliveries start again. */
+const LIMIT_MARGIN_MS = 60_000;
+/** How often, and how many times, to look for a limit error the transcript doesn't show yet. */
+const LIMIT_LOOK_MS = 500;
+const LIMIT_LOOKS = 6;
 
 export class ClaudeSession {
   #rt;
@@ -17,15 +22,64 @@ export class ClaudeSession {
   #manualCompact = false;
   #pending = null;       // { id, reason } startup/clear session not yet confirmed by a turn
   #inFlight = null;      // { id, content, digest }
+  /** The account is at its usage limit: { until (ms, 0 while unknown), promptedAt (ms or null), timer }. */
+  #limit = null;
 
   #tool;
+  #limitMarginMs;
 
   /** tool: the full name Claude Code gives receive_message (it differs when served by the plugin). */
-  constructor(runtime, tool = TOOL) { this.#rt = runtime; this.#tool = tool; }
+  constructor(runtime, tool = TOOL, { limitMarginMs = LIMIT_MARGIN_MS } = {}) { this.#rt = runtime; this.#tool = tool; this.#limitMarginMs = limitMarginMs; }
+
+  #updateReady() { this.#rt.setReady(this.#listener !== null && this.#limit === null); }
+
+  /**
+   * Hold deliveries until the account's usage limit resets. Claude Code refuses turns until then,
+   * and after the first refusals it does so without any hook: a wake would be lost and the turn
+   * would never be seen to end.
+   */
+  #holdForLimit(transcriptPath) {
+    // Replaces an earlier hold directly: lifting that one first would dispatch into the limit.
+    clearTimeout(this.#limit?.timer);
+    const limit = { until: 0, promptedAt: null, timer: null };
+    this.#limit = limit;
+    this.#rt.setReady(false);
+    let looks = 0;
+    const later = (ms, fn) => { limit.timer = setTimeout(fn, ms); limit.timer.unref(); };
+    const look = () => {
+      const until = limitReset(transcriptPath);
+      if (until !== null) { limit.until = until; wait(); }
+      else if (++looks < LIMIT_LOOKS) later(LIMIT_LOOK_MS, look);
+      else this.#liftLimit(); // an ordinary 429: the next turn may work
+    };
+    const wait = () => {
+      const left = limit.until + this.#limitMarginMs - Date.now();
+      // In steps, because a timer doesn't count the time a computer sleeps.
+      if (left > 0) later(Math.min(left, 60_000), wait);
+      else this.#liftLimit();
+    };
+    look();
+  }
+
+  #liftLimit() {
+    const limit = this.#limit;
+    if (!limit) return;
+    clearTimeout(limit.timer);
+    this.#limit = null;
+    // A turn started before the reset was refused without a hook, so it ended long ago.
+    if (limit.promptedAt !== null && limit.promptedAt < limit.until) this.#rt.setIdle();
+    this.#updateReady();
+  }
+
+  /** A turn got an answer, so the limit no longer applies (e.g. another account logged in). */
+  #turnWorks() {
+    if (this.#limit) this.#limit.promptedAt = null;
+    this.#liftLimit();
+  }
 
   /** HarnessDriver.dispatch */
   async dispatch(d) {
-    if (!this.#listener) return "deferred";
+    if (!this.#listener || this.#limit) return "deferred";
     this.#confirm();
     this.#inFlight = { id: d.deliveryId, content: d.content, digest: sha(d.content) };
     const release = this.#listener;
@@ -48,8 +102,8 @@ export class ClaudeSession {
   listen(reply, onClose) {
     if (this.#listener) { reply({ exit: 0 }); return; }
     this.#listener = reply;
-    onClose(() => { if (this.#listener === reply) { this.#listener = null; this.#rt.setReady(false); } });
-    this.#rt.setReady(true);
+    onClose(() => { if (this.#listener === reply) { this.#listener = null; this.#updateReady(); } });
+    this.#updateReady();
   }
 
   content(id) {
@@ -107,6 +161,7 @@ export class ClaudeSession {
       case "UserPromptSubmit":
         if (agent) break;
         this.#rt.attentionResolved("main");
+        if (this.#limit) this.#limit.promptedAt = Date.now();
         if (this.#confirm()) {
           // The prompt that makes a new session a conversation: give an attached subscriber a
           // bounded chance (awaitContext) to react to conversation.changed in this same reply.
@@ -121,12 +176,15 @@ export class ClaudeSession {
         // Claude Code has no hook for /model: the transcript shows which model answered this turn.
         const model = lastModel(e.transcript_path);
         if (model) this.#rt.setModel(model);
+        this.#turnWorks();
         this.#rt.turnCompleted();
         break;
       }
       case "StopFailure": {
         if (agent) break;
         this.#rt.attentionResolved("main");
+        // Before the turn ends: its end would dispatch the next delivery.
+        if (e.error === "rate_limit") this.#holdForLimit(e.transcript_path);
         const message = String(e.last_assistant_message || e.error_details || e.error || "The model turn failed");
         this.#rt.turnFailed({ code: "adapter_error", message, retryable: true });
         break;
@@ -137,6 +195,7 @@ export class ClaudeSession {
       case "PostToolUse":
         this.#rt.attentionResolved(key);
         if (agent) break;
+        this.#turnWorks();
         if (e.tool_name === this.#tool) this.#confirmDelivery(e);
         return this.#withContext(name, "action");
       case "PostToolUseFailure":
@@ -171,11 +230,12 @@ export class ClaudeSession {
 const TAIL_BYTES = 512 * 1024;
 
 /**
- * The model of the transcript's last main-conversation assistant entry: not a subagent's
- * (isSidechain) and not Claude Code's own "<synthetic>" messages. Null when none is found or
- * the file cannot be read. Reads only the end of the file, which can be tens of megabytes.
+ * The first value pick returns for the transcript's main-conversation assistant entries, from the
+ * last one back; pick returns undefined to go on. Subagents' entries (isSidechain) are skipped.
+ * Null when there is none or the file cannot be read. Reads only the end of the file, which can
+ * be tens of megabytes.
  */
-export function lastModel(transcriptPath) {
+function fromLastAssistant(transcriptPath, pick) {
   if (typeof transcriptPath !== "string" || !transcriptPath) return null;
   let fd;
   try {
@@ -192,8 +252,8 @@ export function lastModel(transcriptPath) {
       let entry;
       try { entry = JSON.parse(line); } catch { continue; }
       if (entry?.type !== "assistant" || entry.isSidechain === true) continue;
-      const model = entry.message?.model;
-      if (typeof model === "string" && model && model !== "<synthetic>") return model;
+      const value = pick(entry);
+      if (value !== undefined) return value;
     }
     return null;
   } catch {
@@ -201,4 +261,23 @@ export function lastModel(transcriptPath) {
   } finally {
     if (fd !== undefined) closeSync(fd);
   }
+}
+
+/** The model of the last assistant entry that isn't one of Claude Code's own "<synthetic>" messages, or null. */
+export function lastModel(transcriptPath) {
+  return fromLastAssistant(transcriptPath, (entry) => {
+    const model = entry.message?.model;
+    return typeof model === "string" && model && model !== "<synthetic>" ? model : undefined;
+  });
+}
+
+/**
+ * When the account's usage limit resets (ms since the epoch), if the last assistant entry is
+ * Claude Code's error for one. Null for anything else, such as an ordinary 429.
+ */
+export function limitReset(transcriptPath) {
+  return fromLastAssistant(transcriptPath, (entry) => {
+    const info = entry.quotaLimits ?? entry.apiErrorParams?.rate_limit_info;
+    return entry.error === "rate_limit" && info?.status === "rejected" && Number.isFinite(info.resetsAt) ? info.resetsAt * 1000 : null;
+  });
 }
