@@ -1,13 +1,13 @@
 // The per-user registry of live bindings (contracts/README.md, "Discovery").
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, lstatSync } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import type { BindingRecord } from "../generated/contract.js";
 import { isObject } from "../framing.js";
 
+/** Without XDG_RUNTIME_DIR it is /tmp whatever TMPDIR says: every client must look in the same place. */
 export function registryDir(env: NodeJS.ProcessEnv = process.env): string {
   const base = env.XDG_RUNTIME_DIR;
-  return base ? path.join(base, "harness-bridge") : path.join(os.tmpdir(), `harness-bridge-${process.getuid?.() ?? "user"}`);
+  return base ? path.join(base, "harness-bridge") : path.join("/tmp", `harness-bridge-${process.getuid?.() ?? "user"}`);
 }
 
 /** Linux sun_path holds 108 bytes including the terminating NUL. */
