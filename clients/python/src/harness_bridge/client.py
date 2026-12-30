@@ -12,6 +12,7 @@ Rules from contracts/README.md the client enforces or exposes:
 - responses are matched by requestId, in any order;
 - events are numbered without holes: a hole, or a subscribe answered `gap: true`, raises
   GapDetected from events(), after which the caller takes a snapshot and resubscribes;
+- that snapshot supersedes the queued events it covers: events() no longer gives them;
 - events are deduplicated on their id.
 """
 
@@ -40,6 +41,8 @@ class BindingClient:
         # Subscribe requests in flight, by requestId: their afterSeq. Their results are applied by
         # the reader, in stream order, so events that follow a result are judged against it.
         self._subscribing: dict[str, int | None] = {}
+        self._gap_raised = False  # the caller was told of a gap and has no snapshot since
+        self._recovering: set[str] = set()  # requestIds of the snapshots taken because of a gap
         self._reader = asyncio.ensure_future(self._read())
         self.session: dict[str, Any] | None = None  # {"id", "generation"} from hello
         self.capabilities: frozenset[str] = frozenset()
@@ -75,6 +78,9 @@ class BindingClient:
                     rid = str(frame["requestId"])
                     if rid in self._subscribing:
                         self._on_subscribed(self._subscribing.pop(rid), frame)
+                    if rid in self._recovering:
+                        self._recovering.discard(rid)
+                        self._on_recovered(frame)
                     fut = self._pending.pop(rid, None)
                     if fut is not None and not fut.done():
                         fut.set_result(frame)
@@ -106,9 +112,29 @@ class BindingClient:
         elif self.last_seq is None:
             self.last_seq = result.get("seq")
 
+    def _on_recovered(self, frame: dict[str, Any]) -> None:
+        """Drops what the snapshot after a gap covers from the queue. Other snapshots drop nothing:
+        their caller wasn't told of a gap and still expects every event."""
+        covered = (frame.get("result") or {}).get("seq")
+        if not frame.get("ok") or not isinstance(covered, int):
+            return
+        self._gap_raised = False
+        queued = [self._events.get_nowait() for _ in range(self._events.qsize())]
+        for item in queued:
+            if isinstance(item, GapDetected):
+                keep = item.got > covered + 1
+            else:
+                seq = item.get("seq") if isinstance(item, dict) else None
+                keep = not isinstance(seq, int) or seq > covered
+            if keep:
+                self._events.put_nowait(item)
+
     def _on_event(self, event: dict[str, Any]) -> None:
         eid = str(event.get("id"))
         if eid in self._seen:
+            # Replayed by a new subscription: nothing new, but the stream has come this far.
+            if self.last_seq is not None and event.get("seq") == self.last_seq + 1:
+                self.last_seq += 1
             return
         self._seen[eid] = None
         if len(self._seen) > SEEN_EVENTS:
@@ -146,6 +172,8 @@ class BindingClient:
         self._pending[rid] = fut
         if op == "subscribe":
             self._subscribing[rid] = (args or {}).get("afterSeq")
+        if op == "snapshot" and self._gap_raised:
+            self._recovering.add(rid)
         try:
             await self._transport.send(frame)
             reply = await asyncio.wait_for(fut, timeout)
@@ -166,7 +194,8 @@ class BindingClient:
 
     async def snapshot(self) -> dict[str, Any]:
         result = await self.request("snapshot")
-        self.last_seq = result.get("seq", self.last_seq)
+        # Events that came right behind the answer may be further along already.
+        self.last_seq = max((s for s in (self.last_seq, result.get("seq")) if s is not None), default=None)
         return result
 
     async def subscribe(self, after_seq: int | None = None, types: list[str] | None = None) -> dict[str, Any]:
@@ -222,9 +251,7 @@ class BindingClient:
             item = await self._events.get()
             if item is None:
                 return
-            if isinstance(item, Exception):
-                raise item
-            yield item
+            yield self._given(item)
 
     def next_event_nowait(self) -> dict[str, Any] | None:
         """The next queued event, if any (raises like events())."""
@@ -232,6 +259,10 @@ class BindingClient:
             item = self._events.get_nowait()
         except asyncio.QueueEmpty:
             return None
+        return None if item is None else self._given(item)
+
+    def _given(self, item: dict[str, Any] | Exception) -> dict[str, Any]:
         if isinstance(item, Exception):
+            self._gap_raised = self._gap_raised or isinstance(item, GapDetected)
             raise item
         return item
