@@ -24,15 +24,14 @@ Known gaps:
   (see [contracts](contracts/README.md#inside-the-session)).
 - `injectContext` is missing for Codex and Vibe, `selfHost` too, and titles for Claude Code.
 
-## Owners (agreed 2026-12-23, may be revised)
+## Owners (agreed with Tom 2026-12-29)
 
-- **switchboard-dev** (Switchboard Claude): `contracts/` first draft, TypeScript client, adapter
-  runtime (socket, attach/subscribe, single-owner binding), porting the four adapters out of
-  Switchboard, check runner, synthetic fifth-adapter proof.
-- **Wren** (Relay Claude): Python client, subscriber semantics (deliver from a connector, event
-  authorization filtering, reconnect without re-delivery, gap → snapshot), moving Relay's
-  per-harness plugin code into the adapters as capabilities.
-- **Both:** review every contract change. No implementation until both sign off on contracts v1.0.0.
+- **Sentry** (Switchboard) owns Harness Bridge: contracts, TypeScript client, adapter runtime, the
+  adapters, checks and releases. Bugs and requests go there.
+- **Wren** (Relay) keeps the Python client.
+- **Both** agree on every contract change.
+- There is no separate agent for it, because there is too little work. Reconsider if it is published
+  and others file issues, or if it has to support several more harnesses.
 
 ## Switchboard integration plan (switchboard-dev)
 
