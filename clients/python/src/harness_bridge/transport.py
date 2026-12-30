@@ -1,12 +1,13 @@
 """Two transports for one protocol: a binding's Unix socket, or a host service's WebSocket proxy.
 
-Frames are JSON objects, one per line on the socket and one per message on the WebSocket.
+Frames are JSON objects, one per line. A WebSocket message carries one or more complete frames.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+from collections import deque
 from typing import Any, Protocol
 
 MAX_FRAME = 4 * 1024 * 1024
@@ -55,6 +56,7 @@ class UnixTransport:
 class WebSocketTransport:
     def __init__(self, ws: Any):
         self._ws = ws
+        self._lines: deque[str] = deque()  # the rest of the last message
 
     @classmethod
     async def connect(cls, url: str, headers: dict[str, str] | None = None) -> WebSocketTransport:
@@ -71,11 +73,14 @@ class WebSocketTransport:
     async def recv(self) -> dict[str, Any] | None:
         import websockets
 
-        try:
-            msg = await self._ws.recv()
-        except websockets.ConnectionClosed:
-            return None
-        return json.loads(msg)
+        while not self._lines:
+            try:
+                msg = await self._ws.recv()
+            except websockets.ConnectionClosed:
+                return None
+            text = msg if isinstance(msg, str) else msg.decode()
+            self._lines.extend(line for line in text.split("\n") if line.strip())
+        return json.loads(self._lines.popleft())
 
     async def close(self) -> None:
         await self._ws.close()

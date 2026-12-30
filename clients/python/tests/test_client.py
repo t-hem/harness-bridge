@@ -75,6 +75,77 @@ async def test_a_hole_in_seq_raises_gap(tmp_path):
     server.close()
 
 
+def recovery_script(snapshot_seq):
+    """Events 3 and 4 are lost, 5 and 6 arrive. A second subscription replays what follows the snapshot."""
+    def script(f):
+        def reply(result):
+            return {"requestId": f["requestId"], "ok": True, "result": result}
+        if f["op"] == "hello":
+            return [hello_ok(f)]
+        if f["op"] == "snapshot":
+            return [reply({"seq": snapshot_seq, "turn": "idle"})]
+        if f["args"]["afterSeq"] == 1:
+            return [reply({"seq": 6, "gap": False}), event(2), event(5), event(6)]
+        return [reply({"seq": 6, "gap": False}), *(event(s) for s in range(snapshot_seq + 1, 9))]
+    return script
+
+
+@pytest.mark.parametrize("snapshot_seq,after", [(6, [7, 8]), (5, [6, 7, 8])])
+async def test_the_snapshot_after_a_gap_replaces_the_events_it_covers(tmp_path, snapshot_seq, after):
+    path = str(tmp_path / "s1.sock")
+    server = await serve(path, recovery_script(snapshot_seq))
+    async with await BindingClient.connect(path) as b:
+        await b.hello("relay")
+        await b.subscribe(after_seq=1)
+        events = b.events()
+        assert (await anext(events))["seq"] == 2
+        with pytest.raises(GapDetected):
+            await anext(events)
+        await b.subscribe(after_seq=(await b.snapshot())["seq"])
+        async with asyncio.timeout(5):
+            events = b.events()
+            assert [(await anext(events))["seq"] for _ in after] == after  # and no second gap
+        assert b.next_event_nowait() is None and b.last_seq == 8
+    server.close()
+
+
+async def test_a_snapshot_for_another_reason_drops_no_events_and_hides_no_gap(tmp_path):
+    path = str(tmp_path / "s1.sock")
+    server = await serve(path, recovery_script(6))
+    async with await BindingClient.connect(path) as b:
+        await b.hello("relay")
+        await b.subscribe(after_seq=1)
+        await b.snapshot()
+        assert b.next_event_nowait()["seq"] == 2
+        with pytest.raises(GapDetected):
+            b.next_event_nowait()
+        assert [b.next_event_nowait()["seq"] for _ in range(2)] == [5, 6]
+    server.close()
+
+
+async def test_a_websocket_message_may_carry_several_frames():
+    from websockets.asyncio.server import serve as ws_serve
+
+    async def handle(ws):
+        async for msg in ws:
+            f = json.loads(msg)
+            if f["op"] == "hello":
+                await ws.send(json.dumps(hello_ok(f)))
+            else:
+                frames = [{"requestId": f["requestId"], "ok": True, "result": {"seq": 0, "gap": False}}, event(1), event(2)]
+                await ws.send("\n\n".join(json.dumps(x) for x in frames) + "\n")
+                await ws.send((json.dumps(event(3)) + "\n").encode())
+                await ws.close()
+
+    async with ws_serve(handle, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        async with await BindingClient.connect(f"ws://127.0.0.1:{port}/") as b:
+            await b.hello("relay")
+            await b.subscribe(after_seq=0)
+            async with asyncio.timeout(5):
+                assert [e["seq"] async for e in b.events()] == [1, 2, 3]
+
+
 async def test_pending_requests_fail_when_the_connection_closes(tmp_path):
     path = str(tmp_path / "s1.sock")
     server = await serve(path, lambda f: [hello_ok(f)] if f["op"] == "hello" else [])
