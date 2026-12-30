@@ -2,9 +2,9 @@
 
 Kept current at every step so work can resume after an interruption.
 
-## Where things stand (2026-12-26)
+## Where things stand (2026-12-29)
 
-- npm package 1.0.0-rc.10 (`dist/v1.0.0-rc.10`). All four harness adapters are done. Switchboard
+- npm package 1.0.0-rc.11 (`dist/v1.0.0-rc.11`). All four harness adapters are done. Switchboard
   launches its agent sessions through them on all three hosts, and Relay subscribes through the
   Python client.
 - **1.0.0** is tagged when Tom says so. He asked to wait until Relay's changes were finished, in case
@@ -213,3 +213,11 @@ there, past `execFileSync`'s 1 MB default. The limit is now 64 MB, and a refusal
 caller could not be verified. The test had accepted any refusal as "ss is not installed"; it now
 accepts that only when `ss` is missing, and also runs against an oversized table. Found by Wren.
 Running sessions get it on their next launch.
+
+### 2026-12-29 — a Claude Code compaction during a turn stays busy (rc.11)
+
+The adapter called `setIdle()` after every compaction, so a consumer that attached during the rest
+of the turn read "idle" and delivered into it (found by Wren, Log Monitor inc_0533). `PreCompact`
+is now registered: only a compaction with trigger `manual` leaves the session idle. A real
+`/compact` (Claude Code 2.1.358) was seen to fire `PreCompact` and `SessionStart`, and no
+`UserPromptSubmit` or `Stop`. Sessions need a relaunch to get this.

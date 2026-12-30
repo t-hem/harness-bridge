@@ -13,6 +13,8 @@ const ASK_TOOLS = new Set(["AskUserQuestion"]);
 export class ClaudeSession {
   #rt;
   #listener = null;      // reply function of the waiting asyncRewake hook
+  /** The compaction in progress was asked for with /compact. */
+  #manualCompact = false;
   #pending = null;       // { id, reason } startup/clear session not yet confirmed by a turn
   #inFlight = null;      // { id, content, digest }
 
@@ -79,15 +81,22 @@ export class ClaudeSession {
     switch (name) {
       case "SessionStart": {
         if (agent || typeof e.session_id !== "string") break;
+        // An automatic compaction happens during a turn, which then goes on: still busy. One the
+        // user asked for runs outside a turn, and also clears a turn that Esc ended without a hook.
+        const midTurn = e.source === "compact" && !this.#manualCompact;
+        this.#manualCompact = false;
         this.#rt.attentionResolved();
         if (typeof e.model === "string" && e.model) this.#rt.setModel(e.model);
         if (e.source === "resume") { this.#pending = null; this.#rt.setConversation(e.session_id, "resume"); }
         else if (e.source === "compact") { /* same conversation */ }
         else if (e.session_id !== this.#rt.conversationId) this.#pending = { id: e.session_id, reason: e.source === "clear" ? "clear" : "start" };
-        this.#rt.setIdle();
+        if (!midTurn) this.#rt.setIdle();
         // Also after compaction: what was injected earlier may have been summarised away.
         return this.#withContext(name, "turn");
       }
+      case "PreCompact":
+        if (!agent) this.#manualCompact = e.trigger === "manual";
+        break;
       case "PreToolUse":
         // Our own read-only tool needs no approval. This matters where no allow rule can be
         // passed (the plugin) and in auto mode, whose server-side check may be unavailable.

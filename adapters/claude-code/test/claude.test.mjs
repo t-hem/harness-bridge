@@ -60,6 +60,33 @@ test("a startup session is reported only once a turn confirms it", async () => {
   } finally { await r.done(); }
 });
 
+test("an automatic compaction leaves the turn busy, /compact leaves the session idle", async () => {
+  const r = await rig();
+  const compact = (trigger) => {
+    r.session.event({ hook_event_name: "PreCompact", session_id: "A", trigger });
+    r.session.event({ hook_event_name: "SessionStart", session_id: "A", source: "compact" });
+  };
+  const turn = async () => (await r.client.snapshot()).turn;
+  try {
+    r.session.event({ hook_event_name: "SessionStart", session_id: "A", source: "startup" });
+    assert.equal(await turn(), "idle");
+    r.session.event({ hook_event_name: "UserPromptSubmit", session_id: "A" });
+    compact("auto");
+    assert.equal(await turn(), "busy");
+    r.session.event({ hook_event_name: "Stop", session_id: "A" });
+    compact("manual");
+    assert.equal(await turn(), "idle");
+    // Esc ends a turn without a hook; /compact afterwards shows the session is idle.
+    r.session.event({ hook_event_name: "UserPromptSubmit", session_id: "A" });
+    compact("manual");
+    assert.equal(await turn(), "idle");
+    // That says nothing about the next compaction, even one without a PreCompact.
+    r.session.event({ hook_event_name: "UserPromptSubmit", session_id: "A" });
+    r.session.event({ hook_event_name: "SessionStart", session_id: "A", source: "compact" });
+    assert.equal(await turn(), "busy");
+  } finally { await r.done(); }
+});
+
 test("attention: approvals, questions, subagents, elicitation, keystroke dismissal", async () => {
   const r = await rig();
   try {

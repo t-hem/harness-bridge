@@ -29,7 +29,7 @@ writeFileSync(path.join(pluginDir, "hooks", "hooks.json"), JSON.stringify({ hook
   SessionStart: on([sync, wake]), Stop: on([sync, wake]), StopFailure: on([sync, wake]),
   PreToolUse: [{ matcher: "mcp__plugin_harness-bridge_bridge__receive_message", hooks: [sync] }],
   UserPromptSubmit: on([sync]), PostToolUse: on([sync]), PostToolUseFailure: on([sync]),
-  PermissionRequest: on([sync]), PermissionDenied: on([sync]), SubagentStop: on([sync]), SessionEnd: on([sync]),
+  PermissionRequest: on([sync]), PermissionDenied: on([sync]), SubagentStop: on([sync]), PreCompact: on([sync]), SessionEnd: on([sync]),
   Notification: [{ matcher: "elicitation_dialog|elicitation_complete|elicitation_response", hooks: [sync] }],
 } }, null, 2));
 writeFileSync(path.join(pluginDir, ".mcp.json"), JSON.stringify({ mcpServers: {
