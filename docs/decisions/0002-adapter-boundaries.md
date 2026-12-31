@@ -1,6 +1,6 @@
 # 0002 · Two adapter boundaries: control operations and the session binding
 
-Status: **accepted** (proposed by switchboard-dev, signed off by Wren, both 2026-12-23).
+Status: **accepted** (2026-12-23).
 
 ## Context
 
@@ -54,7 +54,7 @@ sequenced event stream.
   service (Switchboard's daemon, or later a standalone Bridge host service) proxies the same
   frames over an authenticated WebSocket and grants only the subscriber role.
 
-### Sessions nobody launched (added after Wren's review)
+### Sessions nobody launched (added after review)
 
 A harness started directly, without `prepareLaunch`, still gets a binding if its adapter's plugin
 is installed into the harness. The plugin hosts the socket at a default path and registers it in

@@ -1,6 +1,6 @@
 # Contracts
 
-Status: **release candidate for 1.0.0**, agreed by switchboard-dev and Wren on 2026-12-23 (tag
+Status: **release candidate for 1.0.0**, agreed on 2026-12-23 (tag
 `v1.0.0-rc.1`) and in use since. It is frozen when 1.0.0 is tagged. The why is in
 [docs/decisions/0002](../docs/decisions/0002-adapter-boundaries.md).
 

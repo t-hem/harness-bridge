@@ -253,9 +253,9 @@ test("plans: -e extension, private launch env, flags, resume, MCP file and refus
     const ne = await prepare(a, { ...base, extraArgs: ["--no-extensions"], mcpServers: [{ name: "s", transport: "http", url: "http://127.0.0.1:1/mcp" }] }, { env: process.env });
     assert.deepEqual(ne.argv.slice(3, 6), ["--no-extensions", "-e", "builtin:mcp"], "MCP support survives --no-extensions");
     // Pi's names: "-" and other non-identifier characters become "_", long ones get a hash.
-    const named = await prepare(a, { ...base, toolPolicy: { allow: ["job-finder.finalize_resume", "s." + "t".repeat(80)] }, mcpServers: [{ name: "job-finder", transport: "http", url: "http://127.0.0.1:1/mcp" }] }, { env: process.env });
+    const named = await prepare(a, { ...base, toolPolicy: { allow: ["issue-tracker.finalize_resume", "s." + "t".repeat(80)] }, mcpServers: [{ name: "issue-tracker", transport: "http", url: "http://127.0.0.1:1/mcp" }] }, { env: process.env });
     const list = named.argv[named.argv.indexOf("--tools") + 1].split(",");
-    assert.equal(list[0], "mcp__job_finder__finalize_resume");
+    assert.equal(list[0], "mcp__issue_tracker__finalize_resume");
     assert.equal(list[1].length, 64);
     assert.match(list[1], /^mcp__s__t+_[0-9a-f]{8}$/);
     await assert.rejects(prepare(a, { ...base, extraArgs: ["--session", "x"] }, { env: process.env }), (e) => e.code === "invalid_input");
