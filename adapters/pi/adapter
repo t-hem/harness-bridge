@@ -12,7 +12,7 @@ const dir = path.dirname(fileURLToPath(import.meta.url));
 
 // Pi's own MCP tool name (pi-mcp naming.js createMcpToolName): `mcp__<server>__<tool>` with every
 // character outside [A-Za-z0-9_] replaced by `_`, and a hash suffix past 64 characters. --tools
-// matches these names, so `job-finder.search` must become `mcp__job_finder__search`.
+// matches these names, so `issue-tracker.search` must become `mcp__issue_tracker__search`.
 function piToolName(server, tool) {
   const name = `mcp__${server}__${tool}`.replace(/[^A-Za-z0-9_]/g, "_");
   if (name.length <= 64) return name;

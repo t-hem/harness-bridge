@@ -188,7 +188,7 @@ test("injected context reaches the model through hook additionalContext", async 
   const ctx = (reply) => (reply.stdout ? JSON.parse(reply.stdout).hookSpecificOutput : null);
   try {
     r.session.event({ hook_event_name: "SessionStart", session_id: "A", source: "resume" });
-    await r.client.injectContext({ key: "relay.identity", content: "You are @wren", scope: "everyTurn" });
+    await r.client.injectContext({ key: "relay.identity", content: "You are @helper", scope: "everyTurn" });
     await r.client.injectContext({ key: "relay.inbox", content: "1 unread", scope: "nextAction" });
     // A subagent's tool call doesn't take it; the main conversation's next one does, once.
     assert.equal(r.session.event({ hook_event_name: "PostToolUse", tool_name: "Bash", agent_id: "sub1" }).stdout, undefined);
@@ -196,8 +196,8 @@ test("injected context reaches the model through hook additionalContext", async 
       { hookEventName: "PostToolUse", additionalContext: "1 unread" });
     assert.equal(r.session.event({ hook_event_name: "PostToolUse", tool_name: "Bash" }).stdout, undefined);
     // everyTurn comes back at each prompt and after compaction.
-    assert.equal(ctx(r.session.event({ hook_event_name: "UserPromptSubmit", session_id: "A" })).additionalContext, "You are @wren");
-    assert.equal(ctx(r.session.event({ hook_event_name: "SessionStart", session_id: "A", source: "compact" })).additionalContext, "You are @wren");
+    assert.equal(ctx(r.session.event({ hook_event_name: "UserPromptSubmit", session_id: "A" })).additionalContext, "You are @helper");
+    assert.equal(ctx(r.session.event({ hook_event_name: "SessionStart", session_id: "A", source: "compact" })).additionalContext, "You are @helper");
     await r.client.injectContext({ key: "relay.identity", content: null, scope: "everyTurn" });
     assert.equal(r.session.event({ hook_event_name: "UserPromptSubmit", session_id: "A" }).stdout, undefined);
   } finally { await r.done(); }
@@ -230,9 +230,9 @@ test("the prompt that confirms a new conversation waits briefly for a subscriber
   const r = await rig(["injectContext"]);
   try {
     r.session.event({ hook_event_name: "SessionStart", session_id: "N", source: "startup" });
-    r.client.onEvent((e) => { if (e.type === "conversation.changed") void r.client.injectContext({ key: "id", content: "You are @wren", scope: "nextTurn" }); });
+    r.client.onEvent((e) => { if (e.type === "conversation.changed") void r.client.injectContext({ key: "id", content: "You are @helper", scope: "nextTurn" }); });
     const reply = await r.session.event({ hook_event_name: "UserPromptSubmit", session_id: "N" });
-    assert.equal(JSON.parse(reply.stdout).hookSpecificOutput.additionalContext, "You are @wren");
+    assert.equal(JSON.parse(reply.stdout).hookSpecificOutput.additionalContext, "You are @helper");
     // Later prompts do not wait.
     const later = r.session.event({ hook_event_name: "UserPromptSubmit", session_id: "N" });
     assert.ok(!(later instanceof Promise));

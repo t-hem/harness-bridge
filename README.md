@@ -9,7 +9,7 @@ Adding a harness means adding one directory under `adapters/`. No application ch
 
 **Status:** release candidates of 1.0.0, in daily use by Switchboard (launching, watching and
 delivering) and Relay (a subscriber through the Python client). Linux only. Not on npm or PyPI yet.
-History and known gaps: [PROGRESS.md](PROGRESS.md).
+Current state and known gaps: [PROGRESS.md](PROGRESS.md).
 
 ## Adapters
 
@@ -78,7 +78,8 @@ tests after a harness update too. A check can also be run alone: JSON
 
 Changes reach `master` through a pull request, never a direct push. The commit message of an adapter
 change says which harness versions its checks ran against. A change to `contracts/` needs the agreement
-of both [owners](PROGRESS.md#owners-agreed-with-tom-2026-12-29).
+of both maintainers: the one of the contracts, TypeScript client and adapters, and the one of the
+Python client. The commit message records it.
 
 To release, set the version in `clients/typescript/package.json`, `package-lock.json`, `BRIDGE_VERSION`
 (`clients/typescript/src/binding/runtime.ts`) and the install line above, and note it in `PROGRESS.md`.

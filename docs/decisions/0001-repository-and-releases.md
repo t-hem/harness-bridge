@@ -1,11 +1,11 @@
 # 0001 · One independent repository, one release number
 
-Status: **accepted** (Wren, 2026-12-23; from Thomas's plans for Relay and Switchboard, same date).
+Status: **accepted** (2026-12-23).
 
 ## Context
 
 Switchboard and Relay each carry their own harness-specific code today: hooks, extensions,
-wrappers, CLI flag tables and version gates. Job Finder and Log Monitor would need the same. Every
+wrappers, CLI flag tables and version gates. Every further application would need the same. Every
 harness update risks breaking each copy differently, and adding a harness means editing every app.
 
 ## Decision
